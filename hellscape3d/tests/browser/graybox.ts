@@ -739,6 +739,47 @@ try {
     }
     await context.close();
   }
+  // Versione pubblicata sul sito (--mode pubblico): parametri di sviluppo ignorati, niente tasto A né riga di sviluppo.
+  try {
+    await build({ root, mode: "pubblico", logLevel: "warn" });
+    const published = await preview({ root, mode: "pubblico", logLevel: "warn", preview: { port: 0, host: "127.0.0.1" } });
+    try {
+      const context = await browser.newContext({ viewport: VIEWPORTS[0].viewport, deviceScaleFactor: 1 });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(String(error)));
+      const base = published.resolvedUrls!.local[0]!;
+      const cityPage = await fetch(`${base}citta.html`);
+      assert.ok(cityPage.status === 404 || !(await cityPage.text()).includes('data-scena="citta"'), "vista della città nella versione pubblicata");
+      await page.goto(`${base}?seed=graybox-1&steps=7&test=1&timer=3&reveal=all`);
+      await page.locator("#setup").waitFor({ timeout: 15_000 });
+      assert.match(await page.title(), /Fuggi dall/);
+      assert.equal(await page.locator('meta[name="robots"]').count(), 0);
+      await page.locator("#setup-start:not([disabled])").click();
+      await waitReady(page);
+      let debug = await info(page);
+      assert.equal(debug.panel, "question");
+      assert.equal(debug.correctIndex, undefined, "risposta corretta esposta");
+      assert.equal(debug.timer!.total, 45, "durata imposta dall'indirizzo");
+      assert.equal(debug.askedCount, 1);
+      await page.keyboard.press("KeyA");
+      await page.waitForTimeout(300);
+      debug = await info(page);
+      assert.equal(debug.outcome, null, "risposta automatica con il tasto A");
+      assert.equal(await page.locator(".hud-dev").isVisible(), false, "riga di sviluppo visibile");
+      // ?new=1 e ?motion=reduced restano validi.
+      await page.goto(`${base}?new=1&motion=reduced`);
+      await page.locator("#setup-resume").waitFor({ timeout: 15_000 });
+      assert.deepEqual(errors, []);
+      await context.close();
+      console.log("ok   versione pubblicata: parametri di sviluppo ignorati, niente tasto A né riga di sviluppo");
+    } finally {
+      await new Promise<void>((done) => published.httpServer.close(() => done()));
+    }
+  } catch (error) {
+    failures++;
+    console.log(`FAIL versione pubblicata: ${(error as Error).message}`);
+  }
 } finally {
   await browser.close();
   await new Promise<void>((done) => server.httpServer.close(() => done()));

@@ -1,0 +1,48 @@
+name: Pubblicazione del sito
+# Il sito su GitHub Pages: nuovo gioco (hellscape3d, build pubblicata) all'indirizzo
+# principale, gioco precedente in classico/, gli altri file del repository come prima.
+# Sulle PR si assembla soltanto; si pubblica dopo il merge su main.
+# Richiede Settings → Pages → Source: «GitHub Actions».
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pubblicazione-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  assembla:
+    name: Assembla il sito
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build pubblicata del nuovo gioco
+        run: npx vite build hellscape3d --mode pubblico
+      - name: Assemblaggio del sito
+        run: node scripts/pages-site.cjs _site
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+  pubblica:
+    name: Pubblica su GitHub Pages
+    needs: assembla
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
