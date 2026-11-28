@@ -37,7 +37,15 @@ import { showSetup } from "./ui/setup.ts";
 import { showSummary } from "./ui/summary.ts";
 import { summarize } from "./questions/summary.ts";
 
-const params = new URLSearchParams(location.search);
+/**
+ * Versione pubblicata sul sito (build con `--mode pubblico`): valgono solo i
+ * parametri pensati per chi gioca; quelli di sviluppo e test (seme, mosse
+ * automatiche, durata imposta, risposta corretta esposta, anteprime…), il
+ * tasto A e la riga di sviluppo sono disattivati.
+ */
+const PUBLISHED = import.meta.env.MODE === "pubblico";
+const PUBLIC_PARAMS: readonly string[] = ["new", "motion"];
+const params = new URLSearchParams(PUBLISHED ? [...new URLSearchParams(location.search)].filter(([key]) => PUBLIC_PARAMS.includes(key)) : location.search);
 
 /** Salvataggio nel browser; senza `localStorage` la partita funziona ma non si riprende. */
 let storageNotice: string | null = null;
@@ -333,7 +341,7 @@ function drawFrame(seconds: number): void {
     die: die?.value ?? null,
     toast: toast?.text ?? null,
     speech: speech?.text ?? null,
-    dev: `Prova non pubblicata · seme ${seed} · ${bank.title} · ${view.label}${reducedMotion ? " · movimento ridotto" : ""} · velocità ×${speed} · A automatico`,
+    dev: PUBLISHED ? "" : `Prova non pubblicata · seme ${seed} · ${bank.title} · ${view.label}${reducedMotion ? " · movimento ridotto" : ""} · velocità ×${speed} · A automatico`,
   };
   hud.update(hudState);
   radar = hud.drawRadar(
@@ -421,7 +429,7 @@ window.addEventListener("keydown", (event) => {
     if (event.code === "Space") event.preventDefault();
   } else if (event.code === "KeyF") speed = speed === 1 ? 3 : 1;
   else if (event.code === "KeyV") view.toggleMode();
-  else if (event.code === "KeyA" && !view.busy && state.phase !== "ended") {
+  else if (event.code === "KeyA" && !PUBLISHED && !view.busy && state.phase !== "ended") {
     // Sviluppo: risposta simulata secondo il profilo, registrata come le altre, senza fermarsi sull'esito.
     if (lastPanel?.kind === "question") {
       const action = autoAction(state);

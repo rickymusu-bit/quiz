@@ -1,6 +1,6 @@
 # Hellscape — città procedurali 3D e regia di gioco
 
-**Data:** 2026-11-25, aggiornata il 2026-11-26 e il 2026-11-27  
+**Data:** 2026-11-25, aggiornata il 2026-11-26, il 2026-11-27 e il 2026-11-28  
 **Stato:** specifica di redesign approvata nella conversazione del 25 novembre 2026; la revisione del 26 novembre (rappresentazione in corsa, radar, bivi) è approvata nella conversazione del 26 novembre 2026; quella del 27 novembre (stanze, inquadratura secondo la stanza) nella conversazione del 27 novembre 2026, proposta per integrazione documentale.  
 **Ambito:** nuovo gioco da tavolo digitale a turni su schermo condiviso; nessuna modifica al runtime pubblicato né al prototipo in questa PR.
 
@@ -177,7 +177,7 @@ Il prototipo in `hellscape3d/` implementa la regola dei bivi di questa revisione
 
 Gli indizi ambientali dell'uscita, previsti come quarto passo, sono stati abbandonati il 27 novembre: il radar basta.
 
-Il prototipo ha inoltre una schermata di avvio provvisoria (banca di domande, argomenti, da uno a sei giocatori con i nomi, durata della domanda), le cui scelte si salvano con la partita.
+Dal 28 novembre il prototipo è pubblicato all'indirizzo principale del sito, per decisione della conversazione del 28 novembre; il gioco precedente resta raggiungibile in `classico/` e i suoi file non cambiano. Il prototipo ha inoltre una schermata di avvio provvisoria (banca di domande, argomenti, da uno a sei giocatori con i nomi, durata della domanda), le cui scelte si salvano con la partita.
 
 Restano utili generatore, motore, salvataggi, domande, kit modulare e radar. La vista della città a tre quarti resta come strumento di sviluppo per giudicare le mappe. Transizioni di camera nella città, ostacoli trasparenti e caricamento per settori, che avevano perso il loro scopo nel gioco, sono stati rimossi il 27 novembre, quando la scena di corsa è diventata la pagina principale.
 
@@ -190,3 +190,4 @@ Restano utili generatore, motore, salvataggi, domande, kit modulare e radar. La 
 - 2026-11-27, stanze: ogni casella è una stanza enorme e apparentemente infinita, con *Blame!* come riferimento di atmosfera, generata proceduralmente tranne partenza e uscita. Chi risponde giusto esce dalla stanza e la stanza d'arrivo resta nascosta; si mostrano invece le stanze dei bivi attraversati, stanze di passaggio che non sono caselle, e gli eventi all'arrivo, gestiti subito. Poi la scena passa al giocatore successivo, e non cambia se è nella stessa stanza. Inquadratura secondo la stanza: laterale in salita, a tre quarti in piano e in discesa, posteriore al bivio, con distanza secondo la grandezza e altezza minima del personaggio sullo schermo.
 - 2026-11-27, inquadratura: scelta quando la stanza viene generata, in base alle sue caratteristiche (tipo e grandezza), al posto delle regole su salita, piano e discesa; camera alle spalle nella stanza del bivio; altezza minima del personaggio portata al 5% dell'immagine.
 - 2026-11-27, indizi dell'uscita: abbandonati gli indizi ambientali (luce, uccelli, vegetazione); l'unico indizio di avvicinamento è l'uscita che compare sul radar entro la portata.
+- 2026-11-28, pubblicazione: il prototipo sostituisce il gioco precedente all'indirizzo principale del sito; il gioco precedente resta in `classico/`.

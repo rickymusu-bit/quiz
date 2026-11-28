@@ -121,6 +121,7 @@ export class Hud {
     }
     this.speech.hidden = state.speech === null;
     this.dev.textContent = state.dev;
+    this.dev.hidden = state.dev === "";
     this.renderBadges(state.panel);
     if (state.panel?.kind === "question" && this.timerBar && this.timerText) {
       const fraction = state.panel.remaining / state.panel.total;
