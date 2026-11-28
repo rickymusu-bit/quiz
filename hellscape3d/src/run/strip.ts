@@ -12,12 +12,14 @@
  *
  * Le proporzioni seguono la grandezza della stanza: architettura smisurata
  * rispetto al personaggio, che si perde nella nebbia (riferimento di atmosfera:
- * Blame!, specifica §6).
+ * Blame!, specifica §6). Nelle stanze ripetute la megastruttura è costruita dai
+ * Builders (`builders.ts`), alle spalle del percorso.
  */
 import { Builder, CONCRETE, DISTRICT_TINT, KIT, shade, type Primitive } from "../kit/kit.ts";
 import { rngFromSeed, type Rng } from "../logic/rng.ts";
 import type { Vec3 } from "../layout/types.ts";
-import type { Room } from "./rooms.ts";
+import { runBuilders, runCells, type BuilderParams, type Cell, type Species } from "./builders.ts";
+import type { Room, RoomKind } from "./rooms.ts";
 
 export const STRIP = Object.freeze({
   /** Periodo delle stanze ripetute, in unità di scena (12 moduli da 4). */
@@ -80,11 +82,6 @@ function megaWall(b: Builder, x0: number, x1: number, z: number, top: number, s:
   for (let y = top - 6 * s; y > -60; y -= 9 * s) b.box("dark", { x: (x0 + x1) / 2, y, z: face + toward * 1.2 * s }, { x: x1 - x0, y: 0.8 * s, z: 2.4 * s });
 }
 
-/** Pilastro colossale dal fondo fino a `top`. */
-function colossus(b: Builder, x: number, z: number, width: number, top: number, tint: number): void {
-  b.box("concrete", { x, y: (top + STRIP.bottom) / 2, z }, { x: width, y: top - STRIP.bottom, z: width }, tint);
-  b.box("dark", { x, y: top - width * 0.4, z }, { x: width * 1.25, y: width * 0.5, z: width * 1.25 });
-}
 
 /** Piloni sotto la passerella, fino al fondo. */
 function deckPillars(b: Builder, x0: number, x1: number): void {
@@ -95,59 +92,105 @@ function deckPillars(b: Builder, x0: number, x1: number): void {
   }
 }
 
-/** Architettura della stanza fra x0 e x1, secondo il tipo. */
-function architecture(b: Builder, room: Room, x0: number, x1: number, rng: Rng): void {
-  const s = room.size;
-  switch (room.kind) {
-    case "corridoio":
-    case "partenza": {
-      // Una parete smisurata alle spalle del percorso, travi che lo scavalcano molto in alto.
-      megaWall(b, x0, x1, -7 * s, 70 * s, s, rng);
-      b.ref = { kind: "mass", key: "travi" };
-      for (let x = x0 + 6; x < x1; x += 12) b.box("dark", { x, y: 26 * s, z: -1.5 * s }, { x: 2 * s, y: 2.4 * s, z: 13 * s });
-      if (room.kind === "partenza") {
-        // Partenza, provvisoria: archi monumentali ripetuti sopra il percorso.
-        b.ref = { kind: "mass", key: "archi" };
-        for (let x = x0 + 12; x < x1; x += 24) {
-          for (const z of [-3.2, 3.2]) b.box("concrete", { x, y: 7, z }, { x: 1.6, y: 14, z: 1.6 }, shade(CONCRETE.light, 1.05));
-          b.box("concrete", { x, y: 14.5, z: 0 }, { x: 1.8, y: 1.6, z: 8 }, shade(CONCRETE.light, 1.05));
-        }
+/**
+ * Parametri PROVVISORI dei Builders per tipo di stanza ciclica: celle in quota
+ * (j) e in profondità (k, alle spalle del percorso) in unità di 4 × grandezza.
+ * Corridoio: costruttori fitti a ridosso del percorso; sala: pochi pilastri
+ * enormi; ponte: vuoto vicino, attraversamenti lunghi lontano; pozzo: quasi
+ * tutto verticale.
+ */
+export const BUILDER_PARAMS: Readonly<Partial<Record<RoomKind, BuilderParams>>> = {
+  corridoio: { builders: 16, steps: [10, 28], straight: 0.72, bias: { x: 1, y: 1, z: 0.6 }, j: [-12, 14], k: [-9, -2], species: { pesante: 0.25, media: 0.45, leggera: 0.3 } },
+  partenza: { builders: 12, steps: [10, 24], straight: 0.75, bias: { x: 1, y: 1, z: 0.6 }, j: [-12, 14], k: [-9, -2], species: { pesante: 0.3, media: 0.45, leggera: 0.25 } },
+  sala: { builders: 9, steps: [8, 20], straight: 0.85, bias: { x: 0.4, y: 2, z: 0.4 }, j: [-14, 18], k: [-18, -3], species: { pesante: 0.6, media: 0.3, leggera: 0.1 } },
+  ponte: { builders: 12, steps: [10, 30], straight: 0.8, bias: { x: 1.2, y: 0.5, z: 1 }, j: [-16, 12], k: [-20, -6], species: { pesante: 0.3, media: 0.4, leggera: 0.3 } },
+  pozzo: { builders: 16, steps: [12, 30], straight: 0.75, bias: { x: 0.5, y: 2.2, z: 0.5 }, j: [-20, 24], k: [-8, -2], species: { pesante: 0.3, media: 0.4, leggera: 0.3 } },
+};
+
+/** Spessore (in frazione della cella) e materiale per famiglia di costruttore. */
+const SPECIES: Readonly<Record<Species, { thickness: number; material: "concrete" | "metal"; tint: number }>> = {
+  pesante: { thickness: 0.7, material: "concrete", tint: CONCRETE.mass },
+  media: { thickness: 0.4, material: "concrete", tint: CONCRETE.pillar },
+  leggera: { thickness: 0.12, material: "metal", tint: 0 },
+};
+
+/** Riferimento delle travi lungo X: seguono la pendenza della stanza come la passerella (buildRoom). */
+const ALONG_X = "costruttori:x";
+
+/** Megastruttura costruita dai Builders nella striscia periodica [0, PERIOD). */
+function builderArchitecture(b: Builder, room: Room, seed: string): void {
+  const params = BUILDER_PARAMS[room.kind];
+  if (!params) return;
+  const rng = rngFromSeed(seed, `costruttori:${room.key}`);
+  const cellsX = STRIP.period / STRIP.module;
+  const cs = STRIP.module * room.size;
+  const work = runBuilders(rng, params, cellsX);
+  const centre = (c: Cell): Vec3 => ({ x: c.i * STRIP.module + STRIP.module / 2, y: c.j * cs, z: c.k * cs });
+  const look = (species: Species) => {
+    const sp = SPECIES[species];
+    return { w: Math.max(0.25, sp.thickness * cs), material: sp.material, tint: sp.material === "concrete" ? shade(sp.tint, 0.85 + rng.next() * 0.25) : 0 };
+  };
+  for (const run of work.runs) {
+    const { w, material, tint } = look(run.species);
+    const cells = runCells(run, cellsX);
+    const first = centre(cells[0]!),
+      last = centre(cells.at(-1)!);
+    if (run.axis === "x") {
+      // Lungo X il tratto può attraversare il confine del periodo: un pezzo per cella, fusi dove sono contigui.
+      b.ref = { kind: "mass", key: ALONG_X };
+      const half = STRIP.module / 2;
+      const pieces = cells
+        .map((c, n) => {
+          const x = centre(c).x;
+          let lo = x - half,
+            hi = x + half;
+          // Il tratto comincia e finisce al centro delle celle estreme (dove ci sono i giunti).
+          if (n === 0) [lo, hi] = run.sign > 0 ? [x, hi] : [lo, x];
+          if (n === cells.length - 1) [lo, hi] = run.sign > 0 ? [lo, x] : [x, hi];
+          return [lo, hi];
+        })
+        .sort((a, c) => a[0]! - c[0]!);
+      const merged: number[][] = [];
+      for (const piece of pieces) {
+        const prev = merged.at(-1);
+        if (prev && Math.abs(prev[1]! - piece[0]!) < 1e-9) prev[1] = piece[1]!;
+        else merged.push([...piece]);
       }
-      break;
+      for (const [x0, x1] of merged) if (x1! - x0! > 1e-9) b.box(material, { x: (x0! + x1!) / 2, y: first.y, z: first.z }, { x: x1! - x0!, y: w, z: w }, tint);
+    } else if (run.axis === "y") {
+      b.ref = { kind: "mass", key: "costruttori" };
+      const y0 = Math.min(first.y, last.y),
+        y1 = Math.max(first.y, last.y);
+      b.box(material, { x: first.x, y: (y0 + y1) / 2, z: first.z }, { x: w, y: y1 - y0 + w, z: w }, tint);
+      // Pilastri pesanti: anelli scuri ogni tre celle, per dare scala.
+      if (run.species === "pesante") for (let y = y0 + cs * 1.5; y < y1; y += cs * 3) b.box("dark", { x: first.x, y, z: first.z }, { x: w * 1.3, y: cs * 0.15, z: w * 1.3 });
+    } else {
+      b.ref = { kind: "mass", key: "costruttori" };
+      const z0 = Math.min(first.z, last.z),
+        z1 = Math.max(first.z, last.z);
+      b.box(material, { x: first.x, y: first.y, z: (z0 + z1) / 2 }, { x: w, y: w, z: z1 - z0 + w }, tint);
     }
-    case "sala": {
-      // File di pilastri colossali che si perdono nella nebbia.
-      b.ref = { kind: "mass", key: "pilastri" };
-      for (const [z, w] of [
-        [-14 * s, 5 * s],
-        [-36 * s, 7 * s],
-        [-66 * s, 9 * s],
-      ] as const) {
-        for (let x = x0 + (z < -30 * s ? 12 : 0); x < x1; x += 24) colossus(b, x, z, w, 60 * s + rng.next() * 20 * s, shade(CONCRETE.mass, 0.85 + rng.next() * 0.25));
-      }
-      b.box("dark", { x: (x0 + x1) / 2, y: 62 * s, z: -40 * s }, { x: x1 - x0, y: 3 * s, z: 90 * s });
-      break;
+  }
+  b.ref = { kind: "mass", key: "costruttori" };
+  for (const node of work.nodes) {
+    const p = centre(node.cell);
+    const { w, tint } = look(node.species);
+    if (node.kind === "giunto") b.box("dark", p, { x: w * 1.5, y: w * 1.5, z: w * 1.5 });
+    else {
+      // Costruttore bloccato: un blocco edilizio, con una fascia scura.
+      const size = { x: STRIP.module * 1.6, y: cs * 2.2, z: cs * 1.4 };
+      b.box("concrete", { x: p.x, y: p.y, z: Math.min(p.z, -size.z / 2 - 1) }, size, tint || shade(CONCRETE.mass, 0.9));
+      b.box("dark", { x: p.x, y: p.y + size.y * 0.3, z: Math.min(p.z, -size.z / 2 - 1) }, { x: size.x * 1.04, y: cs * 0.2, z: size.z * 1.04 });
     }
-    case "ponte": {
-      // Ponte sottile sul vuoto: lontano, pareti e torri della megastruttura; cavi dall'alto.
-      megaWall(b, x0, x1, -70 * s, 120 * s, s * 1.5, rng);
-      b.ref = { kind: "mass", key: "torri" };
-      for (let x = x0 + 8; x < x1; x += 16) colossus(b, x, -38 * s - rng.next() * 10 * s, 6 * s, 30 * s + rng.next() * 50 * s, shade(CONCRETE.mass, 0.8 + rng.next() * 0.3));
-      b.ref = { kind: "walkway", key: "cavi" };
-      for (let x = x0 + 4; x < x1; x += 8) b.box("metal", { x, y: 30, z: -0.9 }, { x: 0.08, y: 60, z: 0.08 });
-      break;
-    }
-    case "pozzo": {
-      // Pozzo verticale: pareti alle spalle e ai lati che salgono e scendono a perdita d'occhio, anelli di ballatoi.
-      megaWall(b, x0, x1, -10 * s, 200, s, rng);
-      b.ref = { kind: "mass", key: "anelli" };
-      for (let y = -90; y < 150; y += 18 * s) b.box("dark", { x: (x0 + x1) / 2, y, z: -6.5 * s }, { x: x1 - x0, y: 0.8, z: 4 * s });
-      break;
-    }
-    case "bivio":
-    case "uscita":
-      megaWall(b, x0, x1, -9 * s, 80 * s, s, rng);
-      break;
+  }
+}
+
+/** Partenza, provvisoria: archi monumentali ripetuti sopra il percorso. */
+function startArches(b: Builder, x0: number, x1: number): void {
+  b.ref = { kind: "mass", key: "archi" };
+  for (let x = x0 + 12; x < x1; x += 24) {
+    for (const z of [-3.2, 3.2]) b.box("concrete", { x, y: 7, z }, { x: 1.6, y: 14, z: 1.6 }, shade(CONCRETE.light, 1.05));
+    b.box("concrete", { x, y: 14.5, z: 0 }, { x: 1.8, y: 1.6, z: 8 }, shade(CONCRETE.light, 1.05));
   }
 }
 
@@ -188,18 +231,22 @@ export function buildRoom(seed: string, room: Room): RoomBuild {
     const x0 = -3 * P;
     walkway(b, x0, 0, tint, rng);
     deckPillars(b, x0, 0);
-    architecture(b, room, x0, STRIP.wall + 8, rng);
+    megaWall(b, x0, STRIP.wall + 8, -9 * room.size, 80 * room.size, room.size, rng);
     const doors = endWall(b, room.kind === "uscita" ? 1 : room.doors, room.kind === "uscita", room.size);
     return { room, primitives: b.primitives, periodic: false, angle: 0, doors };
   }
   walkway(b, 0, P, tint, rng);
   deckPillars(b, 0, P);
-  architecture(b, room, 0, P, rng);
+  if (room.kind === "partenza") startArches(b, 0, P);
+  builderArchitecture(b, room, seed);
   const angle = roomAngle(room);
   // Pendenza: la striscia si inclina restando periodica; le strutture verticali restano verticali.
   const tan = Math.tan(angle);
   // Seguono la pendenza i pezzi orizzontali lunghi lungo X: passerella, corrimano, fasce delle pareti.
-  const follows = (p: Primitive): boolean => p.shape === "box" && ((p.ref.kind === "walkway" && p.scale.x > 1) || (p.scale.x >= STRIP.module * 2 && p.scale.y < 4));
+  // Le travi dei Builders lungo X seguono la pendenza: ogni copia della striscia è più in alto della precedente, e una trave
+  // orizzontale si spezzerebbe dove attraversa il confine del periodo.
+  const follows = (p: Primitive): boolean =>
+    p.shape === "box" && ((p.ref.kind === "walkway" && p.scale.x > 1) || p.ref.key === ALONG_X || (p.scale.x >= STRIP.module * 2 && p.scale.y < 4));
   const primitives = b.primitives.map((p) => {
     const x = ((p.position.x % P) + P) % P;
     const position = { ...p.position, x, y: p.position.y + x * tan };
