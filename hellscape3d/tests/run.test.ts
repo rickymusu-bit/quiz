@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { test } from "node:test";
-import { applyAction, type Game, type GameEvent, type GameState } from "../src/logic/index.ts";
+import { applyAction, rngFromSeed, type Game, type GameEvent, type GameState } from "../src/logic/index.ts";
 import { BAFOMETTO_LINES } from "../src/bafometto.ts";
 import { buildCityLayout } from "../src/layout/layout.ts";
 import { maxDistance, MIN_SCREEN_FRACTION, poseFor, RUNNER_HEIGHT } from "../src/run/camera.ts";
 import { junctionRoomOf, roomOf, slopeOf, type Room } from "../src/run/rooms.ts";
 import { RUN_TIMING, RunDirector, type RunFrame } from "../src/run/runDirector.ts";
 import { STRIDE } from "../src/run/runScene.ts";
-import { buildRoom, STRIP } from "../src/run/strip.ts";
+import { runBuilders, runCells } from "../src/run/builders.ts";
+import { BUILDER_PARAMS, buildRoom, STRIP } from "../src/run/strip.ts";
 import { autoAction, newGame } from "./helpers.ts";
 
 function city(seed: string) {
@@ -272,4 +273,51 @@ test("regia della corsa: battute di Bafometto all'apertura, sui terminali e a fi
     }
     assert.ok(terminals > 0, "nessun terminale nelle partite di prova");
   }
+});
+
+test("Builders: celle mai occupate due volte, dentro i limiti, lavoro deterministico", () => {
+  const cellsX = STRIP.period / STRIP.module;
+  for (const [kind, params] of Object.entries(BUILDER_PARAMS)) {
+    for (const seed of ["costruttori-1", "costruttori-2", "costruttori-3"]) {
+      const work = runBuilders(rngFromSeed(seed, kind), params!, cellsX);
+      assert.deepEqual(runBuilders(rngFromSeed(seed, kind), params!, cellsX), work);
+      const keys = work.cells.map((c) => `${c.i},${c.j},${c.k}`);
+      assert.equal(new Set(keys).size, keys.length, `${kind}: cella occupata due volte`);
+      for (const c of work.cells) {
+        assert.ok(c.i >= 0 && c.i < cellsX && c.j >= params!.j[0] && c.j <= params!.j[1] && c.k >= params!.k[0] && c.k <= params!.k[1], `${kind}: cella fuori dai limiti`);
+      }
+      // I tratti percorrono solo celle costruite.
+      const built = new Set(keys);
+      for (const run of work.runs) for (const c of runCells(run, cellsX)) assert.ok(built.has(`${c.i},${c.j},${c.k}`), `${kind}: tratto su una cella non costruita`);
+      assert.ok(work.runs.length > params!.builders, `${kind}: costruttori senza svolte`);
+    }
+  }
+});
+
+test("Builders nelle stanze: alle spalle del percorso, entro il budget, carattere per tipo, travi lungo la pendenza", () => {
+  const vertical: Record<string, number[]> = {};
+  for (const seed of ["costruttori-a", "costruttori-b", "costruttori-c"]) {
+    const { game, layout } = city(seed);
+    for (const cell of Object.values(game.map.cells)) {
+      const room = roomOf(game.map, layout, cell.id);
+      const build = buildRoom(game.map.seed, room);
+      if (!build.periodic) continue;
+      const parts = build.primitives.filter((p) => p.ref.key.startsWith("costruttori"));
+      assert.ok(parts.length > 20, `${room.kind}: megastruttura quasi vuota (${parts.length} pezzi)`);
+      assert.ok(build.primitives.length <= 700, `${room.kind}: ${build.primitives.length} primitive, oltre il budget`);
+      for (const p of parts) {
+        // Ingombro prudente: semidiagonale del pezzo. La camera sta sempre dal lato +Z (yaw entro ±90°),
+        // quindi nulla con z < 0 può stare fra la camera e il corridore.
+        const reach = Math.hypot(p.scale.x, p.scale.y, p.scale.z) / 2;
+        const maxZ = p.rotation.y === 0 && p.rotation.x === 0 ? p.position.z + p.scale.z / 2 : p.position.z + reach;
+        assert.ok(maxZ < -1, `${room.kind}: pezzo dei Builders sul percorso o dal lato della camera (z fino a ${maxZ.toFixed(2)})`);
+        if (p.ref.key === "costruttori:x") assert.ok(Math.abs(p.rotation.z - build.angle) < 1e-12, "trave lungo X fuori pendenza");
+      }
+      const tall = parts.filter((p) => p.scale.y > p.scale.x * 3 && p.scale.y > p.scale.z * 3).length;
+      (vertical[room.kind] ??= []).push(tall / parts.length);
+    }
+  }
+  const mean = (xs: number[] = []) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  assert.ok(vertical.pozzo && vertical.ponte, `tipi esercitati: ${Object.keys(vertical).join(", ")}`);
+  assert.ok(mean(vertical.pozzo) > mean(vertical.ponte), `pozzo non più verticale del ponte (${mean(vertical.pozzo).toFixed(2)} ≤ ${mean(vertical.ponte).toFixed(2)})`);
 });
