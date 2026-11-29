@@ -41,7 +41,8 @@ export type PieceId =
   | "tubo-corrugato"
   | "lamiere"
   | "scala"
-  | "tubi-neon";
+  | "tubi-neon"
+  | "muro";
 
 const between = (rng: Rng, a: number, b: number): number => a + rng.next() * (b - a);
 const X = (s: 1 | -1): Vec3 => ({ x: s, y: 0, z: 0 });
@@ -389,22 +390,94 @@ function neon(b: Builder, rng: Rng): Connector[] {
   return [{ position: { x: 0, y: top, z: 0 }, direction: Y(1) }];
 }
 
-export const PIECES: Readonly<Record<PieceId, { name: string; build(b: Builder, rng: Rng): Connector[] }>> = {
-  "trave-acciaio": { name: "Trave d'acciaio a T", build: steelBeam },
-  "trave-cemento": { name: "Trave di cemento", build: concreteBeam },
-  "pilastro-tondo": { name: "Pilastro tondo", build: roundPillar },
-  "pilastro-rettangolare": { name: "Pilastro rettangolare", build: rectPillar },
-  reticolo: { name: "Reticolo d'acciaio", build: truss },
-  cavi: { name: "Cavi di sospensione", build: cables },
-  ringhiera: { name: "Ringhiera", build: railing },
-  arcata: { name: "Arcata", build: arcade },
-  torre: { name: "Torre", build: tower },
-  cupola: { name: "Cupola", build: dome },
-  condotta: { name: "Condotta di cemento", build: conduit },
-  "tubo-corrugato": { name: "Tubo corrugato", build: corrugated },
-  lamiere: { name: "Fogli di lamiera", build: sheets },
-  scala: { name: "Scala", build: stairs },
-  "tubi-neon": { name: "Tubi al neon", build: neon },
+/**
+ * Muro di cemento, verticale o orizzontale. Verticale: parete con lesene,
+ * fasce scure dei getti e aperture (finestre o varchi); il dorso sul piano
+ * z = 0, la faccia verso +Z. Orizzontale: soletta con le nervature sotto.
+ */
+function wall(b: Builder, rng: Rng): Connector[] {
+  const tint = concrete(rng, CONCRETE.mass);
+  if (rng.next() < 0.6) {
+    const length = between(rng, 12, 30),
+      height = between(rng, 10, 30),
+      t = between(rng, 0.8, 1.6);
+    // Aperture: una griglia di finestre o pochi varchi alti; la parete si costruisce a fasce attorno.
+    const openings = rng.next() < 0.5 ? { cols: 2 + Math.floor(rng.next() * 4), rows: 1 + Math.floor(rng.next() * 3), w: 1.6, h: 2.2 } : { cols: 1 + Math.floor(rng.next() * 2), rows: 1, w: 3, h: height * 0.45 };
+    const colPitch = length / openings.cols,
+      rowPitch = height / (openings.rows + 1);
+    const holes: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    for (let c = 0; c < openings.cols; c++)
+      for (let r = 0; r < openings.rows; r++) {
+        const cx = -length / 2 + (c + 0.5) * colPitch,
+          cy = openings.rows === 1 && openings.h > 4 ? openings.h / 2 : (r + 1) * rowPitch;
+        holes.push({ x0: cx - openings.w / 2, x1: cx + openings.w / 2, y0: cy - openings.h / 2, y1: cy + openings.h / 2 });
+      }
+    // Fasce orizzontali piene fra le file di aperture e montanti fra le aperture della stessa fila.
+    const ys = [0, ...[...new Set(holes.flatMap((h) => [h.y0, h.y1]))].sort((a, c) => a - c), height];
+    for (let i = 0; i < ys.length - 1; i++) {
+      const y0 = ys[i]!,
+        y1 = ys[i + 1]!;
+      const row = holes.filter((h) => h.y0 <= y0 + 1e-9 && h.y1 >= y1 - 1e-9).sort((a, c) => a.x0 - c.x0);
+      let x = -length / 2;
+      for (const h of [...row, { x0: length / 2, x1: length / 2 }]) {
+        if (h.x0 - x > 1e-6) b.box("concrete", { x: (x + h.x0) / 2, y: (y0 + y1) / 2, z: t / 2 }, { x: h.x0 - x, y: y1 - y0, z: t }, tint);
+        x = h.x1;
+      }
+    }
+    for (let y = 4; y < height - 1; y += 4) b.box("dark", { x: 0, y, z: t + 0.02 }, { x: length, y: 0.15, z: 0.06 });
+    for (let x = -length / 2; x <= length / 2 + 1e-9; x += length / Math.max(2, Math.round(length / 6))) b.box("concrete", { x, y: height / 2, z: t + 0.3 }, { x: 0.8, y: height, z: 0.6 }, shade(tint, 0.92));
+    return [
+      { position: { x: 0, y: 0, z: t / 2 }, direction: Y(-1) },
+      { position: { x: 0, y: height, z: t / 2 }, direction: Y(1) },
+      { position: { x: -length / 2, y: height / 2, z: t / 2 }, direction: X(-1) },
+      { position: { x: length / 2, y: height / 2, z: t / 2 }, direction: X(1) },
+      { position: { x: 0, y: height / 2, z: 0 }, direction: Z(-1) },
+      { position: { x: 0, y: height / 2, z: t + 0.6 }, direction: Z(1) },
+    ];
+  }
+  // Soletta orizzontale su nervature.
+  const length = between(rng, 12, 28),
+    width = between(rng, 6, 14),
+    t = between(rng, 0.5, 0.9),
+    rib = between(rng, 0.8, 1.4);
+  b.box("concrete", { x: 0, y: rib + t / 2, z: 0 }, { x: length, y: t, z: width }, tint);
+  for (let x = -length / 2 + 1; x < length / 2; x += 3) b.box("concrete", { x, y: rib / 2, z: 0 }, { x: 0.4, y: rib, z: width }, shade(tint, 0.9));
+  b.box("dark", { x: 0, y: rib + t + 0.05, z: width / 2 - 0.2 }, { x: length, y: 0.1, z: 0.4 });
+  return [
+    { position: { x: 0, y: rib + t, z: 0 }, direction: Y(1) },
+    { position: { x: 0, y: 0, z: 0 }, direction: Y(-1) },
+    { position: { x: -length / 2, y: rib, z: 0 }, direction: X(-1) },
+    { position: { x: length / 2, y: rib, z: 0 }, direction: X(1) },
+    { position: { x: 0, y: rib, z: -width / 2 }, direction: Z(-1) },
+    { position: { x: 0, y: rib, z: width / 2 }, direction: Z(1) },
+  ];
+}
+
+/**
+ * Ruolo dei pezzi nella composizione delle stanze: le strutture hanno massa e
+ * possono caratterizzare una stanza (dominante, nuclei); gli accessori la
+ * decorano attaccandosi alle strutture, perché da soli lascerebbero la stanza
+ * vuota (conversazione del 29 novembre).
+ */
+export type PieceRole = "struttura" | "accessorio";
+
+export const PIECES: Readonly<Record<PieceId, { name: string; role: PieceRole; build(b: Builder, rng: Rng): Connector[] }>> = {
+  "trave-acciaio": { name: "Trave d'acciaio a T", role: "struttura", build: steelBeam },
+  "trave-cemento": { name: "Trave di cemento", role: "struttura", build: concreteBeam },
+  "pilastro-tondo": { name: "Pilastro tondo", role: "struttura", build: roundPillar },
+  "pilastro-rettangolare": { name: "Pilastro rettangolare", role: "struttura", build: rectPillar },
+  reticolo: { name: "Reticolo d'acciaio", role: "struttura", build: truss },
+  cavi: { name: "Cavi di sospensione", role: "accessorio", build: cables },
+  ringhiera: { name: "Ringhiera", role: "accessorio", build: railing },
+  arcata: { name: "Arcata", role: "struttura", build: arcade },
+  torre: { name: "Torre", role: "struttura", build: tower },
+  cupola: { name: "Cupola", role: "struttura", build: dome },
+  condotta: { name: "Condotta di cemento", role: "struttura", build: conduit },
+  "tubo-corrugato": { name: "Tubo corrugato", role: "accessorio", build: corrugated },
+  lamiere: { name: "Fogli di lamiera", role: "accessorio", build: sheets },
+  scala: { name: "Scala", role: "accessorio", build: stairs },
+  "tubi-neon": { name: "Tubi al neon", role: "accessorio", build: neon },
+  muro: { name: "Muro", role: "struttura", build: wall },
 };
 
 export const PIECE_IDS = Object.keys(PIECES) as PieceId[];

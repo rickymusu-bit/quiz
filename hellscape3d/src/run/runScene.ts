@@ -26,7 +26,13 @@ export const STRIDE = STRIP.period / 24;
 const COPIES = [-3, -2, -1, 0, 1, 2, 3, 4];
 /** Distanza della parete di fondo all'inizio dell'avvicinamento, oltre quella di arresto. */
 const APPROACH = 24;
-const BACKGROUND = 0x15161a;
+/**
+ * Foschia: colore dello sfondo e della nebbia. Non nero: in lontananza la
+ * megastruttura (e lo strato lontano di sagome, strip.ts) si perde in una
+ * foschia scura invece di finire nel vuoto. PROVVISORIO, da tarare con la
+ * direzione artistica.
+ */
+const HAZE = 0x2c3038;
 
 interface Runner {
   group: THREE.Group;
@@ -50,9 +56,9 @@ export class RunScene {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.scene.background = new THREE.Color(BACKGROUND);
+    this.scene.background = new THREE.Color(HAZE);
     // Nebbia profonda: la megastruttura si perde in lontananza (specifica §6).
-    this.scene.fog = new THREE.Fog(BACKGROUND, 30, 190);
+    this.scene.fog = new THREE.Fog(HAZE, 25, 230);
     this.scene.add(new THREE.HemisphereLight(0xb8c0cc, 0x2a2018, 1.2));
     const sun = new THREE.DirectionalLight(0xffe2c0, 2.0);
     sun.position.set(-30, 80, 40);

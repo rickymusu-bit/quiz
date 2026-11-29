@@ -94,6 +94,42 @@ function deckPillars(b: Builder, x0: number, x1: number): void {
   }
 }
 
+/**
+ * Strato lontano: grandi sagome semplici (torri, muraglie, solette) oltre la
+ * megastruttura composta, che la foschia sfuma. Riempie lo sfondo senza il
+ * costo dei pezzi del catalogo. PROVVISORIO.
+ */
+export const FAR = Object.freeze({ near: 75, far: 240, items: 40 });
+
+function farLayer(b: Builder, room: Room, seed: string): void {
+  const rng = rngFromSeed(seed, `lontano:${room.key}`);
+  const P = STRIP.period;
+  const near = FAR.near * Math.max(1, room.size);
+  b.ref = { kind: "mass", key: "lontano" };
+  for (let i = 0; i < FAR.items; i++) {
+    const x = rng.next() * P,
+      z = -(near + rng.next() * (FAR.far - near));
+    const tint = shade(CONCRETE.mass, 0.6 + rng.next() * 0.35);
+    const kind = rng.next();
+    if (kind < 0.45) {
+      // Torre o pilone: dal fondo fino a una quota a caso.
+      const w = 6 + rng.next() * 20,
+        top = -40 + rng.next() * 220;
+      b.box("concrete", { x, y: (top + STRIP.bottom * 1.5) / 2, z }, { x: w, y: top - STRIP.bottom * 1.5, z: w * (0.6 + rng.next() * 0.8) }, tint);
+    } else if (kind < 0.75) {
+      // Muraglia parallela al percorso.
+      const length = 20 + rng.next() * 28,
+        h = 40 + rng.next() * 140,
+        y = -60 + rng.next() * 120;
+      b.box("concrete", { x, y, z }, { x: length, y: h, z: 3 + rng.next() * 6 }, tint);
+    } else {
+      // Soletta sospesa, vista di taglio.
+      const length = 20 + rng.next() * 28;
+      b.box("concrete", { x, y: -80 + rng.next() * 200, z }, { x: length, y: 1.5 + rng.next() * 2.5, z: 15 + rng.next() * 30 }, tint);
+    }
+  }
+}
+
 /** Partenza, provvisoria: archi monumentali ripetuti sopra il percorso. */
 function startArches(b: Builder, x0: number, x1: number): void {
   b.ref = { kind: "mass", key: "archi" };
@@ -147,6 +183,7 @@ export function buildRoom(seed: string, room: Room): RoomBuild {
   walkway(b, 0, P, tint, rng);
   deckPillars(b, 0, P);
   if (room.kind === "partenza") startArches(b, 0, P);
+  farLayer(b, room, seed);
   const angle = roomAngle(room);
   // Pendenza: la striscia si inclina restando periodica; le strutture verticali restano verticali.
   const tan = Math.tan(angle);

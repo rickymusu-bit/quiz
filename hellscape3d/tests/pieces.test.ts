@@ -24,10 +24,11 @@ const CHARACTER: Readonly<Record<PieceId, KitMaterial>> = {
   lamiere: "metal",
   scala: "concrete",
   "tubi-neon": "glow",
+  muro: "concrete",
 };
 
 test("catalogo dei pezzi: deterministici, varianti diverse, numeri finiti, materiali giusti, entro il budget", () => {
-  assert.equal(PIECE_IDS.length, 15);
+  assert.equal(PIECE_IDS.length, 16);
   for (const id of PIECE_IDS) {
     const a = buildPiece(id, rngFromSeed("pezzi", `${id}:0`));
     assert.deepEqual(buildPiece(id, rngFromSeed("pezzi", `${id}:0`)), a, `${id}: non deterministico`);
