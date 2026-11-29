@@ -25,7 +25,8 @@ const help = document.querySelector<HTMLElement>("#catalog-help")!;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x17181c);
+// Sfondo più chiaro del gioco: nel catalogo conta leggere le forme, anche quelle d'acciaio scuro.
+scene.background = new THREE.Color(0x4a4e57);
 scene.add(new THREE.HemisphereLight(0xc8d0dc, 0x3a3028, 1.8));
 const sun = new THREE.DirectionalLight(0xffe2c0, 2.0);
 sun.position.set(-40, 90, 60);
@@ -174,7 +175,7 @@ window.addEventListener("keydown", (event) => {
 
 const style = document.createElement("style");
 style.textContent = `
-html, body { margin: 0; height: 100%; background: #17181c; color: #ececec; font-family: system-ui, sans-serif; overflow: hidden; }
+html, body { margin: 0; height: 100%; background: #4a4e57; color: #ececec; font-family: system-ui, sans-serif; overflow: hidden; }
 #scene { display: block; width: 100%; height: 100%; }
 #labels { position: fixed; inset: 0; pointer-events: none; }
 .catalog-label { position: absolute; left: 0; top: 0; font-size: 13px; padding: 2px 8px; border-radius: 4px; background: rgb(10 10 12 / 0.7); white-space: nowrap; }
