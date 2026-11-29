@@ -9,6 +9,7 @@ import { junctionRoomOf, roomOf, slopeOf, type Room } from "../src/run/rooms.ts"
 import { RUN_TIMING, RunDirector, type RunFrame } from "../src/run/runDirector.ts";
 import { STRIDE } from "../src/run/runScene.ts";
 import { primitiveBounds, type Bounds } from "../src/kit/bounds.ts";
+import { trianglesOf } from "../src/kit/kit.ts";
 import { ACCESSORY_SHARE, COMPOSITION, isStructure } from "../src/run/composition.ts";
 import { buildRoom, FAR, STRIP } from "../src/run/strip.ts";
 import { autoAction, newGame } from "./helpers.ts";
@@ -298,6 +299,7 @@ test("composizione delle stanze: alle spalle del percorso, dominante che prevale
       const count = (id: string) => c.pieces.filter((p) => p.id === id).length;
       assert.ok([...ids].every((id) => count(c.palette.dominant) >= count(id)), `${room.kind}: il dominante non prevale`);
       assert.ok(c.primitives.length <= COMPOSITION.budget, `${room.kind}: ${c.primitives.length} primitive`);
+      assert.ok(trianglesOf(c.primitives) <= COMPOSITION.triangles, `${room.kind}: ${trianglesOf(c.primitives)} triangoli`);
       // Tutto alle spalle del percorso: la camera sta sempre dal lato +Z, quindi nulla copre il personaggio.
       for (const p of c.primitives) assert.ok(primitiveBounds(p).max.z <= COMPOSITION.maxZ + 1e-9, `${room.kind}: pezzo dal lato della camera`);
       // Sovrapposizioni limitate fra pezzi, anche con le copie vicine della striscia (più alte o più basse lungo la pendenza).
@@ -329,6 +331,8 @@ test("strato lontano: sagome oltre la megastruttura composta, sempre alle spalle
     if (!build.periodic) continue;
     const far = build.primitives.filter((p) => p.ref.key === "lontano");
     assert.equal(far.length, FAR.items);
+    // Materiale senza luci: le sagome coprono molta parte dello schermo.
+    assert.ok(far.every((p) => p.material === "far"));
     for (const p of far) {
       const b = primitiveBounds(p);
       assert.ok(b.max.z < -40, `${room.kind}: sagoma lontana troppo vicina al percorso (z fino a ${b.max.z.toFixed(1)})`);

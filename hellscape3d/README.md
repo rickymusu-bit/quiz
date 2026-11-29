@@ -124,7 +124,7 @@ Ogni pezzo:
 - ha varianti di misura e proporzione dal seme;
 - dichiara i punti d'aggancio, che la composizione delle stanze userà per attaccare pezzi ad altri pezzi.
 
-Le forme del kit comprendono ora calotte (cupole), anelli (collari, tubi corrugati), cilindri orientati fra due punti (cavi, aste) e una superficie luminosa (tubi al neon). Geometrie e materiali stanno in un solo punto (`render/instancing.ts`, `createKit`), condiviso da città, scena di corsa e catalogo. `kit/bounds.ts` calcola l'ingombro anche dei pezzi ruotati; un test lo confronta con three.js.
+Le forme del kit comprendono ora calotte (cupole), anelli (collari delle cupole), cilindri orientati fra due punti (cavi, aste) e una superficie luminosa (tubi al neon). I cilindri sotto 0,4 di diametro si disegnano come aste a sei lati, che a quella scala non si distinguono e costano la metà; i collari dei tubi corrugati sono cilindri corti invece di anelli, per lo stesso motivo. Geometrie e materiali stanno in un solo punto (`render/instancing.ts`, `createKit`), condiviso da città, scena di corsa e catalogo; `SHAPE_TRIANGLES` (`kit/kit.ts`) riporta i triangoli di ciascuna forma e un test la confronta con le geometrie. `kit/bounds.ts` calcola l'ingombro anche dei pezzi ruotati; un test lo confronta con three.js.
 
 `catalogo.html` (solo sviluppo) mostra tutti i pezzi, ognuno accanto a un corridore alto 1,9 per la scala. Con ← → si vede un pezzo alla volta in quattro varianti, Esc torna a tutti; anche `?pezzo=ID`. I pezzi ruotano lentamente; restano fermi con il movimento ridotto o con `?t=S`.
 
@@ -151,10 +151,10 @@ Le forme del kit comprendono ora calotte (cupole), anelli (collari, tubi corruga
     - tutto alle spalle del percorso (z ≤ −2), mentre la camera sta sempre dal lato opposto;
     - sovrapposizioni fra pezzi entro il 12% del più piccolo, anche con le copie vicine della striscia;
     - pezzi lunghi al massimo 46 lungo X;
-    - al massimo 1100 primitive.
+    - al massimo 1100 primitive e 30 000 triangoli per periodo. Il secondo limite conta il costo di disegno, che si ripete in ogni copia visibile della striscia: una cupola costa quanto 38 parallelepipedi.
   - **Periodicità e pendenza**: ogni pezzo si sposta in blocco, riportato nel periodo e alzato lungo la pendenza, senza deformarsi: i collari di una condotta restano sulla condotta. Le copie della striscia lo ripetono senza giunture.
-  - **Misure** su circa 700 stanze di 12 città: da 39 a 76 pezzi per stanza in mediana secondo il tipo, al massimo circa 1330 primitive con il percorso, al massimo 38 ms per comporre una stanza.
-  - **Sfondo**. Oltre la composizione c'è uno strato lontano di 40 grandi sagome semplici (torri, muraglie, solette) fra 75 e 240 unità di profondità. La nebbia ha il colore di una foschia scura invece del nero, così il lontano sfuma invece di restare vuoto. Valori provvisori.
+  - **Misure** su circa 650 stanze di 12 città: da 39 a 72 pezzi per stanza in mediana secondo il tipo, al massimo circa 1340 primitive e 35 000 triangoli per periodo con il percorso (mediana 22 500), al massimo 38 ms per comporre una stanza.
+  - **Sfondo**. Oltre la composizione c'è uno strato lontano di 10 grandi sagome semplici per periodo (torri, muraglie, solette) fra 70 e 190 unità di profondità. La nebbia ha il colore di una foschia scura invece del nero, così il lontano sfuma invece di restare vuoto. Le sagome usano un materiale senza luci, sono ordinate dalla più vicina e si disegnano dopo il resto, così la profondità scarta i pixel coperti: in SwiftShader (CI) coprono una parte grande dello schermo e il costo dipende dai pixel. Valori provvisori.
   - Le rotazioni composte (`kit/transform.ts`, quaternioni e angoli di Eulero XYZ) sono verificate contro three.js.
   - Parametri provvisori. La strada fatta di elementi della megastruttura, la luce dei neon e le texture sono i passi successivi.
 - **Regia** (`run/runDirector.ts`):

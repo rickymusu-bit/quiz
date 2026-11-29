@@ -13,7 +13,8 @@
  *   diritti più probabili per restare leggibili.
  * - Vincoli: tutto alle spalle del percorso (lato opposto alla camera), entro
  *   le quote della stanza, sovrapposizioni limitate (anche fra copie della
- *   striscia periodica), entro un budget di primitive.
+ *   striscia periodica), entro un budget di primitive e uno di triangoli (cupole
+ *   e anelli costano decine di parallelepipedi).
  * - Periodicità e pendenza: ogni pezzo si sposta in blocco (riportato nel
  *   periodo e alzato lungo la pendenza secondo il suo punto d'attacco), senza
  *   deformarsi; le copie della striscia lo ripetono senza giunture.
@@ -22,7 +23,7 @@
  */
 import type { Bounds } from "../kit/bounds.ts";
 import { boundsOf } from "../kit/bounds.ts";
-import type { Primitive } from "../kit/kit.ts";
+import { trianglesOf, type Primitive } from "../kit/kit.ts";
 import { buildPiece, PIECES, type Connector, type PieceId } from "../kit/pieces.ts";
 import { AXIS_ROTATIONS, IDENTITY, rotate, transformConnector, transformPrimitive, type Quat } from "../kit/transform.ts";
 import type { Vec3 } from "../layout/types.ts";
@@ -49,6 +50,8 @@ export const COMPOSITION = Object.freeze({
   depth: 60,
   height: 50,
   budget: 1100,
+  /** Triangoli per periodo: il costo di disegno, che si ripete in ogni copia visibile della striscia. */
+  triangles: 30000,
   /** Pezzi più lunghi del periodo si sovrapporrebbero alle proprie copie. */
   maxLengthX: 46,
   /** Quota della sovrapposizione ammessa fra due pezzi, rispetto al più piccolo. */
@@ -115,6 +118,7 @@ export function composeRoom(seed: string, room: Room, period: number, tan: numbe
   const region = { minY: -COMPOSITION.height * s, maxY: COMPOSITION.height * s, minZ: -COMPOSITION.depth * s, maxZ: COMPOSITION.maxZ };
   const placed: Composition["pieces"] = [];
   const primitives: Primitive[] = [];
+  let triangles = 0;
   /** Agganci liberi, con il pezzo a cui appartengono. */
   const free: (Connector & { owner?: PieceId })[] = [];
   // Pezzo da posare: dominante con metà del peso, i secondari con il resto; e il dominante ogni volta che non è in testa,
@@ -160,7 +164,9 @@ export function composeRoom(seed: string, room: Room, period: number, tan: numbe
         if (intersection(bounds, shifted, dx) > limit) return false;
       }
     }
-    if (primitives.length + prims.length > COMPOSITION.budget) return false;
+    const cost = trianglesOf(prims);
+    if (primitives.length + prims.length > COMPOSITION.budget || triangles + cost > COMPOSITION.triangles) return false;
+    triangles += cost;
     primitives.push(...prims);
     const world = piece.connectors.map((c) => ({ ...transformConnector(c, q, { x: t.x + shift.x, y: t.y + shift.y, z: t.z }), owner: id }));
     free.push(...world.filter((_, i) => i !== used));
@@ -176,7 +182,7 @@ export function composeRoom(seed: string, room: Room, period: number, tan: numbe
     if (tryPlace(palette.dominant, false, () => ({ q, t: at, used: -1 }))) n++;
   }
   // Crescita per agganci.
-  for (let a = 0; a < COMPOSITION.attempts && free.length > 0 && primitives.length < COMPOSITION.budget * 0.95; a++) {
+  for (let a = 0; a < COMPOSITION.attempts && free.length > 0 && primitives.length < COMPOSITION.budget * 0.95 && triangles < COMPOSITION.triangles * 0.95; a++) {
     const index = Math.floor(rng.next() * free.length);
     const target = free[index]!;
     const ok = tryPlace(nextId(target), true, (local) => {

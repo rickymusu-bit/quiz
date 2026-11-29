@@ -99,7 +99,7 @@ function deckPillars(b: Builder, x0: number, x1: number): void {
  * megastruttura composta, che la foschia sfuma. Riempie lo sfondo senza il
  * costo dei pezzi del catalogo. PROVVISORIO.
  */
-export const FAR = Object.freeze({ near: 75, far: 240, items: 40 });
+export const FAR = Object.freeze({ near: 70, far: 190, items: 10 });
 
 function farLayer(b: Builder, room: Room, seed: string): void {
   const rng = rngFromSeed(seed, `lontano:${room.key}`);
@@ -109,23 +109,24 @@ function farLayer(b: Builder, room: Room, seed: string): void {
   for (let i = 0; i < FAR.items; i++) {
     const x = rng.next() * P,
       z = -(near + rng.next() * (FAR.far - near));
-    const tint = shade(CONCRETE.mass, 0.6 + rng.next() * 0.35);
+    // Colore piatto (materiale senza luci): poco più scuro della foschia, che lo sfuma con la distanza.
+    const tint = shade(0x3a3e46, 0.7 + rng.next() * 0.35);
     const kind = rng.next();
     if (kind < 0.45) {
       // Torre o pilone: dal fondo fino a una quota a caso.
       const w = 6 + rng.next() * 20,
         top = -40 + rng.next() * 220;
-      b.box("concrete", { x, y: (top + STRIP.bottom * 1.5) / 2, z }, { x: w, y: top - STRIP.bottom * 1.5, z: w * (0.6 + rng.next() * 0.8) }, tint);
+      b.box("far", { x, y: (top + STRIP.bottom * 1.5) / 2, z }, { x: w, y: top - STRIP.bottom * 1.5, z: w * (0.6 + rng.next() * 0.8) }, tint);
     } else if (kind < 0.75) {
       // Muraglia parallela al percorso.
       const length = 20 + rng.next() * 28,
         h = 40 + rng.next() * 140,
         y = -60 + rng.next() * 120;
-      b.box("concrete", { x, y, z }, { x: length, y: h, z: 3 + rng.next() * 6 }, tint);
+      b.box("far", { x, y, z }, { x: length, y: h, z: 3 + rng.next() * 6 }, tint);
     } else {
       // Soletta sospesa, vista di taglio.
       const length = 20 + rng.next() * 28;
-      b.box("concrete", { x, y: -80 + rng.next() * 200, z }, { x: length, y: 1.5 + rng.next() * 2.5, z: 15 + rng.next() * 30 }, tint);
+      b.box("far", { x, y: -80 + rng.next() * 200, z }, { x: length, y: 1.5 + rng.next() * 2.5, z: 15 + rng.next() * 30 }, tint);
     }
   }
 }

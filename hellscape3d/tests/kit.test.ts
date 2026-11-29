@@ -79,7 +79,7 @@ test("agganci: passerelle sul bordo delle piattaforme, ringhiere interrotte solo
         const edge = Math.max(Math.abs(socket.x - tile.position.x), Math.abs(socket.z - tile.position.z));
         assert.ok(Math.abs(edge - half) < 1e-9, `${tile.id}: aggancio fuori dal bordo`);
       }
-      const posts = refs.get(`tile:${tile.id}`)!.filter((p) => p.shape === "cylinder" && Math.abs(p.scale.y - KIT.railingHeight) < 1e-9);
+      const posts = refs.get(`tile:${tile.id}`)!.filter((p) => (p.shape === "cylinder" || p.shape === "rod") && Math.abs(p.scale.y - KIT.railingHeight) < 1e-9);
       assert.ok(posts.length > 0, `${tile.id}: nessuna ringhiera`);
       for (const post of posts) {
         for (const socket of sockets) assert.ok(Math.hypot(post.position.x - socket.x, post.position.z - socket.z) > KIT.socketClearance - 1e-9, `${tile.id}: montante davanti a una passerella`);

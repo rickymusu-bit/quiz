@@ -280,14 +280,18 @@ function conduit(b: Builder, rng: Rng): Connector[] {
   ];
 }
 
-/** Tubo corrugato d'acciaio: cilindro con anelli fitti. */
+/**
+ * Tubo corrugato d'acciaio: cilindro con collari fitti. Collari cilindrici e
+ * non anelli: a questa distanza si leggono allo stesso modo e costano un sesto
+ * dei triangoli (un tubo ne ha fino a una cinquantina).
+ */
 function corrugated(b: Builder, rng: Rng): Connector[] {
   const d = between(rng, 1.2, 3),
     length = between(rng, 8, 20);
   const y = d / 2 + 0.2;
   b.cylinderBetween("metal", { x: -length / 2, y, z: 0 }, { x: length / 2, y, z: 0 }, d * 0.94);
   const pitch = Math.max(0.35, d * 0.22);
-  for (let x = -length / 2 + pitch / 2; x < length / 2; x += pitch) b.ring("metal", { x, y, z: 0 }, d);
+  for (let x = -length / 2 + pitch / 2; x < length / 2; x += pitch) b.cylinderBetween("metal", { x: x - pitch * 0.22, y, z: 0 }, { x: x + pitch * 0.22, y, z: 0 }, d);
   return [
     { position: { x: -length / 2, y, z: 0 }, direction: X(-1) },
     { position: { x: length / 2, y, z: 0 }, direction: X(1) },
