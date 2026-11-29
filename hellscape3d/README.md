@@ -127,7 +127,7 @@ Le forme del kit comprendono ora calotte (cupole), anelli (collari, tubi corruga
 
 `catalogo.html` (solo sviluppo) mostra tutti i pezzi, ognuno accanto a un corridore alto 1,9 per la scala. Con ← → si vede un pezzo alla volta in quattro varianti, Esc torna a tutti; anche `?pezzo=ID`. I pezzi ruotano lentamente; restano fermi con il movimento ridotto o con `?t=S`.
 
-**Non ancora:** composizione delle stanze con un elemento dominante e crescita per agganci, la strada fatta di elementi, luce vera dei neon, texture.
+**Non ancora:** la strada fatta di elementi, luce vera dei neon, texture. La composizione delle stanze è descritta in «Scena di corsa e stanze».
 
 ## Scena di corsa e stanze (specifica §6, passo 3)
 
@@ -135,14 +135,25 @@ Le forme del kit comprendono ora calotte (cupole), anelli (collari, tubi corruga
 
 - **Stanze** (`run/rooms.ts`). Ogni casella è una stanza con un tipo (corridoio, sala, ponte sul vuoto, pozzo), una grandezza e una pendenza (salita, piano, discesa). Il tipo è estratto con pesi provvisori per distretto, da un flusso decorativo del seme. La pendenza viene dalla quota della casella successiva nella città generata. Partenza e uscita hanno stanze proprie, provvisorie in attesa di quelle disegnate. La stanza del bivio è una stanza di passaggio, non una casella, con una porta per ramo.
 - **Geometria** (`run/strip.ts`). Usa i pezzi e le tinte neutre del kit, in scala da megastruttura, con piloni che scendono fino a −160 e si perdono nella nebbia. Le stanze ripetute sono strisce periodiche di 48 unità; in pendenza restano periodiche, con le strutture verticali sempre verticali. Bivio e uscita hanno una parete di fondo con le porte: stipiti chiari al bivio, varco luminoso all'uscita.
-- **Builders** (`run/builders.ts`). Nelle stanze ripetute la megastruttura è costruita da macchine fuori controllo, in omaggio di atmosfera a *Blame!*, con un algoritmo alla maniera dello screensaver dei tubi. Ogni costruttore avanza di una cella alla volta su una griglia 3D, ogni tanto svolta di 90°, non entra in celle occupate e si ferma quando resta bloccato o finisce i passi.
-  - I tratti verticali diventano pilastri, quelli lungo X e Z travi e ponti, le svolte giunti, i costruttori bloccati blocchi edilizi.
-  - La famiglia del costruttore decide spessore e materiale: pesante (calcestruzzo scuro, con anelli sui pilastri), media, leggera (metallo).
-  - La griglia si richiude lungo X con il periodo della striscia, quindi la stanza è periodica per costruzione. Le travi lungo X seguono la pendenza, altrimenti si spezzerebbero fra una copia della striscia e la successiva.
-  - I costruttori lavorano solo alle spalle del percorso (z < 0). La camera sta sempre dal lato opposto, quindi nulla copre il personaggio.
-  - I parametri sono provvisori, per tipo di stanza: corridoio fitto e a ridosso, sala con pochi pilastri pesanti, ponte con il vuoto vicino e attraversamenti lontani, pozzo quasi tutto verticale.
-  - Per stanza il lavoro è deterministico dal seme; le stanze ripetute restano sotto 700 primitive.
-  - Statico per ora: i Builders che costruiscono in tempo reale durante la corsa sono rinviati. Le texture per tipo di elemento appartengono alla direzione artistica.
+- **Megastruttura** (`run/composition.ts`). Nelle stanze ripetute è composta con i pezzi del catalogo (`kit/pieces.ts`): una costruzione insensata, «tumorale», di elementi di ingegneria civile ed edile.
+  - **Tavolozza**: dal seme e dal tipo di stanza, un pezzo dominante e tre secondari, con affinità per tipo:
+    - corridoio: travi, condotte, tubi corrugati, pilastri rettangolari;
+    - sala: pilastri, arcate, cupole;
+    - ponte: reticoli, cavi, travi d'acciaio;
+    - pozzo: torri, scale, condotte;
+    - partenza: arcate, cupole.
+
+    Neon, ringhiere e lamiere sono dettagli e non sono mai dominanti. Il dominante occupa in mediana metà dei pezzi e prevale sempre.
+  - **Crescita**: alcuni nuclei del dominante, poi pezzi attaccati ai punti d'aggancio liberi, in uno qualsiasi dei 24 orientamenti a 90°: scale capovolte, pilastri coricati, cupole rovesciate. Gli orientamenti diritti sono più probabili quando l'aggancio lo consente; in mediana sono diritti fra un terzo e metà dei pezzi.
+  - **Vincoli**:
+    - tutto alle spalle del percorso (z ≤ −2), mentre la camera sta sempre dal lato opposto;
+    - sovrapposizioni fra pezzi entro il 12% del più piccolo, anche con le copie vicine della striscia;
+    - pezzi lunghi al massimo 46 lungo X;
+    - al massimo 1100 primitive.
+  - **Periodicità e pendenza**: ogni pezzo si sposta in blocco, riportato nel periodo e alzato lungo la pendenza, senza deformarsi: i collari di una condotta restano sulla condotta. Le copie della striscia lo ripetono senza giunture.
+  - **Misure** su circa 700 stanze di 12 città: da 29 a 86 pezzi per stanza in mediana secondo il tipo, al massimo circa 1300 primitive con il percorso, al massimo 31 ms per comporre una stanza.
+  - Le rotazioni composte (`kit/transform.ts`, quaternioni e angoli di Eulero XYZ) sono verificate contro three.js.
+  - Parametri provvisori. La strada fatta di elementi della megastruttura, la luce dei neon e le texture sono i passi successivi.
 - **Regia** (`run/runDirector.ts`):
   - risposta errata: si continua a correre nella stessa stanza;
   - dado: il personaggio accelera ed esce dalla stanza, e la stanza d'arrivo resta nascosta;
