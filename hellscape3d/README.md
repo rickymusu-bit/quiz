@@ -146,9 +146,14 @@ Le forme del kit comprendono ora calotte (cupole), anelli (collari delle cupole)
     - partenza: arcate, cupole.
 
     Il dominante è sempre una struttura, occupa in mediana metà dei pezzi e prevale sempre. Gli accessori si attaccano solo a strutture e sono al più un quarto dei pezzi.
-  - **Crescita**: alcuni nuclei del dominante, poi pezzi attaccati ai punti d'aggancio liberi, in uno qualsiasi dei 24 orientamenti a 90°: scale capovolte, pilastri coricati, cupole rovesciate. Gli orientamenti diritti sono più probabili quando l'aggancio lo consente; in mediana sono diritti fra un terzo e metà dei pezzi.
+  - **Crescita**: alcuni nuclei del dominante, poi pezzi attaccati ai punti d'aggancio liberi, in uno qualsiasi dei 24 orientamenti a 90°: scale capovolte, pilastri coricati, cupole rovesciate. Gli orientamenti diritti sono più probabili quando l'aggancio lo consente; in mediana sono diritti fra un terzo e metà dei pezzi. Quando la crescita si ferma, un nuovo nucleo nasce dietro una parte vuota dell'inquadratura.
+  - **Inquadratura** (`run/view.ts`). La composizione segue quello che la camera della stanza vede, per quattro posizioni del corridore lungo il periodo, su uno schermo orizzontale di riferimento. Il campo della camera è verticale, quindi in uno schermo verticale l'altezza inquadrata è la stessa e la larghezza minore.
+    - Una griglia di 32 × 18 celle misura quanta parte dell'inquadratura è coperta da qualcosa entro 120 unità dalla camera; oltre, la foschia lo ha quasi cancellato. Lo strato lontano non conta.
+    - Un pezzo che la camera non vede non si posa. La crescita continua finché l'inquadratura è coperta al 90%, o finché finisce il budget.
+    - I nuclei sono più grandi con la distanza: scala 1 fino a 14 unità dalla camera, poi crescente fino a 6, a passi di 0,5; i pezzi attaccati ereditano la scala. Se un nucleo ingrandito non trova posto, si riprova più piccolo.
+    - La proiezione è verificata contro three.js.
   - **Vincoli**:
-    - tutto alle spalle del percorso (z ≤ −2), mentre la camera sta sempre dal lato opposto;
+    - alle spalle del percorso (z ≤ −2), oppure davanti purché non tocchi passerella, ringhiere e piloni e non copra percorso e corridori, per tutte le posizioni del corridore e anche con la camera più vicina della domanda. In pratica sotto il percorso quando la camera è alta, sopra quando è bassa;
     - sovrapposizioni fra pezzi entro il 12% del più piccolo, anche con le copie vicine della striscia;
     - pezzi lunghi al massimo 46 lungo X;
     - al massimo 1100 primitive e 30 000 triangoli per periodo. Il secondo limite conta il costo di disegno, che si ripete in ogni copia visibile della striscia: una cupola costa quanto 38 parallelepipedi.

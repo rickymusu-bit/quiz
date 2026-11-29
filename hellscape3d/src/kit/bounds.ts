@@ -22,36 +22,56 @@ const LOCAL: Readonly<Record<KitShape, { min: Vec3; max: Vec3 }>> = {
   rod: { min: { x: -0.5, y: -0.5, z: -0.5 }, max: { x: 0.5, y: 0.5, z: 0.5 } },
 };
 
-function rotate(v: Vec3, r: Vec3): Vec3 {
-  // Rz, poi Ry, poi Rx (la matrice Rx·Ry·Rz applicata al vettore).
-  let { x, y, z } = v;
-  [x, y] = [x * Math.cos(r.z) - y * Math.sin(r.z), x * Math.sin(r.z) + y * Math.cos(r.z)];
-  [x, z] = [x * Math.cos(r.y) + z * Math.sin(r.y), -x * Math.sin(r.y) + z * Math.cos(r.y)];
-  [y, z] = [y * Math.cos(r.x) - z * Math.sin(r.x), y * Math.sin(r.x) + z * Math.cos(r.x)];
-  return { x, y, z };
+/** Gli otto vertici del parallelepipedo che contiene la primitiva, ruotato con lei (Rx·Ry·Rz, come Three.js in ordine XYZ). */
+export function primitiveCorners(p: Primitive): Vec3[] {
+  const local = LOCAL[p.shape];
+  const { x: rx, y: ry, z: rz } = p.rotation;
+  const cx = Math.cos(rx),
+    sx = Math.sin(rx),
+    cy = Math.cos(ry),
+    sy = Math.sin(ry),
+    cz = Math.cos(rz),
+    sz = Math.sin(rz);
+  const out: Vec3[] = [];
+  for (const lx of [local.min.x, local.max.x])
+    for (const ly of [local.min.y, local.max.y])
+      for (const lz of [local.min.z, local.max.z]) {
+        // Rz, poi Ry, poi Rx.
+        let x = lx * p.scale.x,
+          y = ly * p.scale.y,
+          z = lz * p.scale.z;
+        [x, y] = [x * cz - y * sz, x * sz + y * cz];
+        [x, z] = [x * cy + z * sy, -x * sy + z * cy];
+        [y, z] = [y * cx - z * sx, y * sx + z * cx];
+        out.push({ x: x + p.position.x, y: y + p.position.y, z: z + p.position.z });
+      }
+  return out;
 }
 
 export function primitiveBounds(p: Primitive): Bounds {
-  const local = LOCAL[p.shape];
   const min = { x: Infinity, y: Infinity, z: Infinity },
     max = { x: -Infinity, y: -Infinity, z: -Infinity };
-  for (const cx of [local.min.x, local.max.x])
-    for (const cy of [local.min.y, local.max.y])
-      for (const cz of [local.min.z, local.max.z]) {
-        const v = rotate({ x: cx * p.scale.x, y: cy * p.scale.y, z: cz * p.scale.z }, p.rotation);
-        for (const axis of ["x", "y", "z"] as const) {
-          min[axis] = Math.min(min[axis], v[axis] + p.position[axis]);
-          max[axis] = Math.max(max[axis], v[axis] + p.position[axis]);
-        }
-      }
+  for (const v of primitiveCorners(p)) {
+    if (v.x < min.x) min.x = v.x;
+    if (v.y < min.y) min.y = v.y;
+    if (v.z < min.z) min.z = v.z;
+    if (v.x > max.x) max.x = v.x;
+    if (v.y > max.y) max.y = v.y;
+    if (v.z > max.z) max.z = v.z;
+  }
   return { min, max };
 }
 
 /** Ingombro complessivo di un insieme di primitive. */
 export function boundsOf(primitives: readonly Primitive[]): Bounds {
-  const all = primitives.map(primitiveBounds);
-  return {
-    min: { x: Math.min(...all.map((b) => b.min.x)), y: Math.min(...all.map((b) => b.min.y)), z: Math.min(...all.map((b) => b.min.z)) },
-    max: { x: Math.max(...all.map((b) => b.max.x)), y: Math.max(...all.map((b) => b.max.y)), z: Math.max(...all.map((b) => b.max.z)) },
-  };
+  const min = { x: Infinity, y: Infinity, z: Infinity },
+    max = { x: -Infinity, y: -Infinity, z: -Infinity };
+  for (const p of primitives) {
+    const b = primitiveBounds(p);
+    for (const axis of ["x", "y", "z"] as const) {
+      if (b.min[axis] < min[axis]) min[axis] = b.min[axis];
+      if (b.max[axis] > max[axis]) max[axis] = b.max[axis];
+    }
+  }
+  return { min, max };
 }
