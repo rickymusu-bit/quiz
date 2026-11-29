@@ -3,12 +3,41 @@
  * condiviso dal renderer della città e dalla scena di corsa.
  */
 import * as THREE from "three";
-import type { Primitive } from "../kit/kit.ts";
+import type { KitMaterial, KitShape, Primitive } from "../kit/kit.ts";
 
 export interface KitMeshes {
-  box: THREE.BufferGeometry;
-  cylinder: THREE.BufferGeometry;
-  materials: Readonly<Record<Primitive["material"], THREE.Material>>;
+  geometries: Readonly<Record<KitShape, THREE.BufferGeometry>>;
+  materials: Readonly<Record<KitMaterial, THREE.Material>>;
+}
+
+/**
+ * Geometrie unitarie e materiali del kit, con tinte NEUTRE in attesa della
+ * direzione artistica: un solo punto per città, scena di corsa e catalogo.
+ * Le forme rispettano le convenzioni di `KitShape` (kit/kit.ts).
+ */
+export function createKit(): KitMeshes & { dispose(): void } {
+  const dome = new THREE.SphereGeometry(0.5, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1);
+  const geometries: Record<KitShape, THREE.BufferGeometry> = {
+    box: new THREE.BoxGeometry(1, 1, 1),
+    cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 12),
+    dome,
+    ring: new THREE.TorusGeometry(0.44, 0.06, 6, 24),
+  };
+  const materials: Record<KitMaterial, THREE.MeshStandardMaterial> = {
+    concrete: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.04 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0x70757d, roughness: 0.45, metalness: 0.6 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x2f3136, roughness: 0.9, metalness: 0.1 }),
+    // Lampade alogene: superficie luminosa, senza luci vere (costose); l'atmosfera luminosa arriverà con la taratura.
+    glow: new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffe6a8, emissiveIntensity: 2.2, roughness: 0.3 }),
+  };
+  return {
+    geometries,
+    materials,
+    dispose: () => {
+      for (const g of Object.values(geometries)) g.dispose();
+      for (const m of Object.values(materials)) m.dispose();
+    },
+  };
 }
 
 /** Mesh istanziata di primitive della stessa forma; il colore per istanza vale per il calcestruzzo. */
@@ -37,6 +66,6 @@ export function kitMeshes(primitives: readonly Primitive[], kit: KitMeshes): THR
   }
   return [...groups].map(([key, group]) => {
     const [shape, material] = key.split("|") as [Primitive["shape"], Primitive["material"]];
-    return instancedMesh(group, shape === "box" ? kit.box : kit.cylinder, kit.materials[material], material === "concrete");
+    return instancedMesh(group, kit.geometries[shape], kit.materials[material], material === "concrete");
   });
 }

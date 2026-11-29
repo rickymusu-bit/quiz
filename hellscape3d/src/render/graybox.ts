@@ -5,10 +5,10 @@
  */
 import * as THREE from "three";
 import type { Vec3 } from "../layout/types.ts";
-import { buildKit, type Primitive } from "../kit/kit.ts";
+import { buildKit } from "../kit/kit.ts";
 import { ABYSS_Y, CAMERA_OPTICS, cameraPosition, fogRange, shadowExtent, SUN, WALKWAY, type CameraPose } from "../scene/dimensions.ts";
 import type { SceneModel, SceneSegment } from "../scene/model.ts";
-import { instancedMesh } from "./instancing.ts";
+import { createKit, kitMeshes } from "./instancing.ts";
 import { applyBottomInset } from "./viewOffset.ts";
 import { playerColor } from "../ui/palette.ts";
 
@@ -37,14 +37,9 @@ export class GrayboxRenderer {
   private stats: RenderStats = { primitives: 0, tiles: 0, walkways: 0, stubs: 0, masses: 0, players: 0 };
   private pawnLayer = new THREE.Group();
   private pawns = new Map<string, THREE.Group>();
-  private readonly unitCylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
-  /** Materiali del kit, con tinte neutre in attesa della direzione artistica. */
-  private readonly kitMaterials: Readonly<Record<Primitive["material"], THREE.MeshStandardMaterial>> = {
-    concrete: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.04 }),
-    metal: new THREE.MeshStandardMaterial({ color: 0x70757d, roughness: 0.45, metalness: 0.6 }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x2f3136, roughness: 0.9, metalness: 0.1 }),
-  };
-  private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
+  /** Geometrie e materiali del kit, condivisi con la scena di corsa. */
+  private readonly kit = createKit();
+  private readonly unitBox = this.kit.geometries.box;
   private readonly materials = {
     stub: new THREE.MeshStandardMaterial({ color: 0x4a4d54, roughness: 0.9, transparent: true, opacity: 0.55 }),
     abyss: new THREE.MeshStandardMaterial({ color: 0x0c0c0f, roughness: 1 }),
@@ -90,14 +85,7 @@ export class GrayboxRenderer {
     }
     this.addStubs(model.stubs);
     const kit = buildKit(model, seed);
-    const groups = new Map<string, Primitive[]>();
-    for (const primitive of kit.primitives) {
-      const key = `${primitive.shape}|${primitive.material}`;
-      (groups.get(key) ?? groups.set(key, []).get(key)!).push(primitive);
-    }
-    for (const [key, primitives] of groups) {
-      const [shape, materialName] = key.split("|") as [Primitive["shape"], Primitive["material"]];
-      const mesh = instancedMesh(primitives, shape === "box" ? this.unitBox : this.unitCylinder, this.kitMaterials[materialName], materialName === "concrete");
+    for (const mesh of kitMeshes(kit.primitives, this.kit)) {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.content.add(mesh);
@@ -256,7 +244,8 @@ export class GrayboxRenderer {
       group.remove(object);
       object.traverse((child) => {
         if (child instanceof THREE.InstancedMesh) child.dispose();
-        if (child instanceof THREE.Mesh && child.geometry !== this.unitBox && child.geometry !== this.unitCylinder) child.geometry.dispose();
+        // Le geometrie del kit sono condivise: si eliminano solo in dispose().
+        if (child instanceof THREE.Mesh && !Object.values(this.kit.geometries).includes(child.geometry)) child.geometry.dispose();
       });
     }
   }
@@ -264,9 +253,8 @@ export class GrayboxRenderer {
   dispose(): void {
     this.disposeChildren(this.content);
     this.disposeChildren(this.pawnLayer);
-    this.unitBox.dispose();
-    for (const material of [...Object.values(this.materials), ...Object.values(this.kitMaterials)]) material.dispose();
-    this.unitCylinder.dispose();
+    for (const material of Object.values(this.materials)) material.dispose();
+    this.kit.dispose();
     this.renderer.dispose();
   }
 }

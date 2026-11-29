@@ -12,7 +12,7 @@ Il codice è TypeScript con sola sintassi cancellabile. Il modello logico e il l
 ```sh
 npm run test:hellscape3d           # controllo dei tipi e test Node (logica, layout, scena)
 npm run test:hellscape3d:browser   # build Vite e verifica in Chromium, desktop e mobile orizzontale
-npm run dev:hellscape3d            # http://127.0.0.1:5173/ (il gioco, scena di corsa) e /citta.html (vista della città, sviluppo)
+npm run dev:hellscape3d            # http://127.0.0.1:5173/ (il gioco), /citta.html (vista della città) e /catalogo.html (catalogo dei pezzi), questi due solo sviluppo
 npm run record:hellscape3d -- --seed graybox-1 --steps 3 --actions 14   # GIF reale in artifacts/hellscape3d/ (richiede ffmpeg)
 npm test                           # suite core completa, che comprende i test Node
 ```
@@ -108,6 +108,26 @@ Lo script di registrazione accetta `--reload-after N` per ricaricare la pagina d
 **Stabilità.** Le varianti dipendono dal seme e dall'identità di ogni elemento, non da quante celle sono visibili, quindi un elemento non cambia aspetto esplorando. I monconi verso la nebbia aprono la ringhiera come farebbe la passerella completa. L'unica eccezione è voluta: dove arriva un ramo ancora nascosto la ringhiera resta chiusa, altrimenti l'apertura rivelerebbe il ramo, e si apre quando il ramo viene esplorato. La città intera di `graybox-1` conta circa 1 700 primitive, assemblate in pochi millisecondi.
 
 **Non ancora:** sagome lontane (con la nebbia attuale non sarebbero visibili), palette, materiali e texture, illuminazione, macchinari animati. Sono decisioni di direzione artistica.
+
+## Catalogo dei pezzi della megastruttura
+
+Primo passo della composizione delle stanze con elementi di ingegneria civile ed edile, al posto delle forme astratte dei Builders (conversazione del 29 novembre). `kit/pieces.ts` contiene 15 pezzi parametrici:
+- travi: d'acciaio a doppio T o a T, di cemento;
+- pilastri di cemento: tondi e rettangolari;
+- strutture: reticoli d'acciaio, cavi di sospensione, ringhiere, arcate, torri, cupole;
+- tubi: condotte di cemento, tubi corrugati;
+- altro: fogli di lamiera, scale, lampade alogene.
+
+Ogni pezzo:
+- è costruito in coordinate locali (base in y = 0, lunghezza lungo X);
+- ha varianti di misura e proporzione dal seme;
+- dichiara i punti d'aggancio, che la composizione delle stanze userà per attaccare pezzi ad altri pezzi.
+
+Le forme del kit comprendono ora calotte (cupole), anelli (collari, tubi corrugati), cilindri orientati fra due punti (cavi, aste) e una superficie luminosa (lampade). Geometrie e materiali stanno in un solo punto (`render/instancing.ts`, `createKit`), condiviso da città, scena di corsa e catalogo. `kit/bounds.ts` calcola l'ingombro anche dei pezzi ruotati; un test lo confronta con three.js.
+
+`catalogo.html` (solo sviluppo) mostra tutti i pezzi, ognuno accanto a un corridore alto 1,9 per la scala. Con ← → si vede un pezzo alla volta in quattro varianti, Esc torna a tutti; anche `?pezzo=ID`. I pezzi ruotano lentamente; restano fermi con il movimento ridotto o con `?t=S`.
+
+**Non ancora:** composizione delle stanze con un elemento dominante e crescita per agganci, la strada fatta di elementi, luci alogene vere, texture.
 
 ## Scena di corsa e stanze (specifica §6, passo 3)
 

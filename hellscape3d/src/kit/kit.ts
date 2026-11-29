@@ -4,8 +4,10 @@
  * materiali e dettagli definitivi dipendono dalla direzione artistica, ancora
  * da decidere.
  *
- * Il kit trasforma il modello della scena in primitive (parallelepipedi e
- * cilindri) raggruppate per elemento. È puro e indipendente da Three.js.
+ * Il kit trasforma il modello della scena in primitive (parallelepipedi,
+ * cilindri, calotte e anelli; vedi `KitShape`) raggruppate per elemento. È puro
+ * e indipendente da Three.js. Il catalogo dei pezzi della megastruttura sta in
+ * `pieces.ts`.
  *
  * Agganci: ogni passerella parte e arriva sul bordo delle piattaforme, nel
  * punto in cui la sua direzione esce dal quadrato della casella; le ringhiere
@@ -20,8 +22,14 @@ import type { Mass, Vec3 } from "../layout/types.ts";
 import { ABYSS_Y, TILE, tileScale, WALKWAY } from "../scene/dimensions.ts";
 import type { SceneModel, SceneSegment } from "../scene/model.ts";
 
-export type KitMaterial = "concrete" | "metal" | "dark";
-export type KitShape = "box" | "cylinder";
+/** `glow`: superficie luminosa (lampade alogene). */
+export type KitMaterial = "concrete" | "metal" | "dark" | "glow";
+/**
+ * Forme unitarie: `box` cubo di lato 1 centrato; `cylinder` diametro e altezza 1, asse Y, centrato;
+ * `dome` calotta emisferica di diametro 1 con la base in y = 0 e la sommità in y = 1;
+ * `ring` anello (toro) di diametro esterno circa 1, nel piano XY, asse Z, sezione 0,12.
+ */
+export type KitShape = "box" | "cylinder" | "dome" | "ring";
 export type ElementKind = "tile" | "pillar" | "walkway" | "mass";
 
 /** Elemento del modello a cui appartiene una primitiva: serve a renderla trasparente se fa da ostacolo. */
@@ -104,6 +112,36 @@ export class Builder {
 
   cylinder(material: KitMaterial, position: Vec3, diameter: number, height: number, color = 0): void {
     this.primitives.push({ shape: "cylinder", material, position, rotation: { x: 0, y: 0, z: 0 }, scale: { x: diameter, y: height, z: diameter }, color, ref: this.ref });
+  }
+
+  /** Cilindro con l'asse da `a` a `b` (cavi, aste, tubi). */
+  cylinderBetween(material: KitMaterial, a: Vec3, b: Vec3, diameter: number, color = 0): void {
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      dz = b.z - a.z;
+    const run = Math.hypot(dx, dz);
+    const length = Math.hypot(run, dy);
+    if (length < 1e-6) return;
+    // Rz porta l'asse Y sulla direzione nel piano verticale, Ry la orienta in pianta (ordine XYZ di Three.js).
+    this.primitives.push({
+      shape: "cylinder",
+      material,
+      position: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 },
+      rotation: { x: 0, y: Math.atan2(-dz, dx), z: Math.atan2(dy, run) - Math.PI / 2 },
+      scale: { x: diameter, y: length, z: diameter },
+      color,
+      ref: this.ref,
+    });
+  }
+
+  /** Calotta emisferica con la base in `position`: diametro e altezza. */
+  dome(material: KitMaterial, position: Vec3, diameter: number, height: number, color = 0): void {
+    this.primitives.push({ shape: "dome", material, position, rotation: { x: 0, y: 0, z: 0 }, scale: { x: diameter, y: height, z: diameter }, color, ref: this.ref });
+  }
+
+  /** Anello di diametro `diameter`; per default nel piano YZ (attorno a un asse X), come i collari di un tubo lungo X. */
+  ring(material: KitMaterial, position: Vec3, diameter: number, rotation: Vec3 = { x: 0, y: Math.PI / 2, z: 0 }, color = 0): void {
+    this.primitives.push({ shape: "ring", material, position, rotation, scale: { x: diameter, y: diameter, z: diameter }, color, ref: this.ref });
   }
 
   /** Parallelepipedo disteso fra due punti (asse X lungo il segmento), con sezione `height` × `width`. */
