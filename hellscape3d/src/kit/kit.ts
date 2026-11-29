@@ -22,7 +22,7 @@ import type { Mass, Vec3 } from "../layout/types.ts";
 import { ABYSS_Y, TILE, tileScale, WALKWAY } from "../scene/dimensions.ts";
 import type { SceneModel, SceneSegment } from "../scene/model.ts";
 
-/** `glow`: superficie luminosa (lampade alogene). */
+/** `glow`: superficie luminosa (tubi al neon). */
 export type KitMaterial = "concrete" | "metal" | "dark" | "glow";
 /**
  * Forme unitarie: `box` cubo di lato 1 centrato; `cylinder` diametro e altezza 1, asse Y, centrato;

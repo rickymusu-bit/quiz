@@ -116,18 +116,18 @@ Primo passo della composizione delle stanze con elementi di ingegneria civile ed
 - pilastri di cemento: tondi e rettangolari;
 - strutture: reticoli d'acciaio, cavi di sospensione, ringhiere, arcate, torri, cupole;
 - tubi: condotte di cemento, tubi corrugati;
-- altro: fogli di lamiera, scale, lampade alogene.
+- altro: fogli di lamiera, scale, tubi al neon (plafoniere appese, fasci a muro, tubi sciolti appesi storti).
 
 Ogni pezzo:
 - è costruito in coordinate locali (base in y = 0, lunghezza lungo X);
 - ha varianti di misura e proporzione dal seme;
 - dichiara i punti d'aggancio, che la composizione delle stanze userà per attaccare pezzi ad altri pezzi.
 
-Le forme del kit comprendono ora calotte (cupole), anelli (collari, tubi corrugati), cilindri orientati fra due punti (cavi, aste) e una superficie luminosa (lampade). Geometrie e materiali stanno in un solo punto (`render/instancing.ts`, `createKit`), condiviso da città, scena di corsa e catalogo. `kit/bounds.ts` calcola l'ingombro anche dei pezzi ruotati; un test lo confronta con three.js.
+Le forme del kit comprendono ora calotte (cupole), anelli (collari, tubi corrugati), cilindri orientati fra due punti (cavi, aste) e una superficie luminosa (tubi al neon). Geometrie e materiali stanno in un solo punto (`render/instancing.ts`, `createKit`), condiviso da città, scena di corsa e catalogo. `kit/bounds.ts` calcola l'ingombro anche dei pezzi ruotati; un test lo confronta con three.js.
 
 `catalogo.html` (solo sviluppo) mostra tutti i pezzi, ognuno accanto a un corridore alto 1,9 per la scala. Con ← → si vede un pezzo alla volta in quattro varianti, Esc torna a tutti; anche `?pezzo=ID`. I pezzi ruotano lentamente; restano fermi con il movimento ridotto o con `?t=S`.
 
-**Non ancora:** composizione delle stanze con un elemento dominante e crescita per agganci, la strada fatta di elementi, luci alogene vere, texture.
+**Non ancora:** composizione delle stanze con un elemento dominante e crescita per agganci, la strada fatta di elementi, luce vera dei neon, texture.
 
 ## Scena di corsa e stanze (specifica §6, passo 3)
 
