@@ -158,7 +158,12 @@ Le forme del kit comprendono ora calotte (cupole), anelli (collari delle cupole)
     - pezzi lunghi al massimo 46 lungo X;
     - al massimo 1100 primitive e 30 000 triangoli per periodo. Il secondo limite conta il costo di disegno, che si ripete in ogni copia visibile della striscia: una cupola costa quanto 38 parallelepipedi.
   - **Periodicità e pendenza**: ogni pezzo si sposta in blocco, riportato nel periodo e alzato lungo la pendenza, senza deformarsi: i collari di una condotta restano sulla condotta. Le copie della striscia lo ripetono senza giunture.
-  - **Misure** su circa 650 stanze di 12 città: da 39 a 72 pezzi per stanza in mediana secondo il tipo, al massimo circa 1340 primitive e 35 000 triangoli per periodo con il percorso (mediana 22 500), al massimo 38 ms per comporre una stanza.
+  - **Misure** su circa 650 stanze di 12 città:
+    - da 27 a 61 pezzi per stanza in mediana secondo il tipo, più grandi lontano;
+    - al massimo circa 1340 primitive e 35 000 triangoli per periodo con il percorso (mediana 20 600);
+    - inquadratura coperta in mediana dal 77% (ponti) al 90%, al minimo 43% in un ponte di reticoli; un test chiede almeno il 40% in ogni stanza e il 70% in mediana per tipo;
+    - per comporre una stanza 36 ms in mediana, 60 ms nel 90% dei casi, al massimo 180 ms. La stanza si compone quando il corridore vi entra.
+  - **Verifica nel browser** su due città, 1440×900 e 800×1280: la quota dell'immagine che resta sfondo scende in mediana dal 56–61% al 24–26% nei ponti, dal 47% all'11–16% nei pozzi, dal 35–37% al 18–19% nelle sale; nel caso peggiore dall'80% al 53%.
   - **Sfondo**. Oltre la composizione c'è uno strato lontano di 10 grandi sagome semplici per periodo (torri, muraglie, solette) fra 70 e 190 unità di profondità. La nebbia ha il colore di una foschia scura invece del nero, così il lontano sfuma invece di restare vuoto. Le sagome usano un materiale senza luci, sono ordinate dalla più vicina e si disegnano dopo il resto, così la profondità scarta i pixel coperti: in SwiftShader (CI) coprono una parte grande dello schermo e il costo dipende dai pixel. Valori provvisori.
   - Le rotazioni composte (`kit/transform.ts`, quaternioni e angoli di Eulero XYZ) sono verificate contro three.js.
   - Parametri provvisori. La strada fatta di elementi della megastruttura, la luce dei neon e le texture sono i passi successivi.
