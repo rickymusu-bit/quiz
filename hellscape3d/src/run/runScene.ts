@@ -13,7 +13,7 @@
  */
 import * as THREE from "three";
 import type { Vec3 } from "../layout/types.ts";
-import { kitMeshes } from "../render/instancing.ts";
+import { createKit, kitMeshes } from "../render/instancing.ts";
 import { applyBottomInset } from "../render/viewOffset.ts";
 import { playerColor } from "../ui/palette.ts";
 import type { CameraPose } from "./camera.ts";
@@ -44,13 +44,7 @@ export class RunScene {
   private readonly world = new THREE.Group();
   private readonly runners = new Map<string, Runner>();
   private build: RoomBuild | null = null;
-  private readonly box = new THREE.BoxGeometry(1, 1, 1);
-  private readonly cylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
-  private readonly materials = {
-    concrete: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.04 }),
-    metal: new THREE.MeshStandardMaterial({ color: 0x70757d, roughness: 0.45, metalness: 0.6 }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x2f3136, roughness: 0.9, metalness: 0.1 }),
-  };
+  private readonly kit = createKit();
   private readonly gate = new THREE.MeshStandardMaterial({ color: 0x1d3a28, emissive: 0x39ff88, emissiveIntensity: 1.2 });
 
   constructor(canvas: HTMLCanvasElement) {
@@ -73,7 +67,7 @@ export class RunScene {
       this.world.remove(child);
       child.traverse((o) => o instanceof THREE.InstancedMesh && o.dispose());
     }
-    const kit = { box: this.box, cylinder: this.cylinder, materials: this.materials };
+    const kit = this.kit;
     const copies = build.periodic ? COPIES : [0];
     for (const k of copies) {
       const copy = new THREE.Group();
@@ -84,7 +78,7 @@ export class RunScene {
     // Uscita: il passaggio luminoso.
     if (build.room.kind === "uscita") {
       for (const door of build.doors) {
-        const light = new THREE.Mesh(this.box, this.gate);
+        const light = new THREE.Mesh(this.kit.geometries.box, this.gate);
         light.scale.set(0.2, 3.4, 2.2);
         light.position.set(door.x - 1.4, 1.7, door.z);
         this.world.add(light);
@@ -187,7 +181,7 @@ export class RunScene {
     const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.5, emissive: colour, emissiveIntensity: 0.2 });
     const group = new THREE.Group();
     const body = new THREE.Group();
-    const torso = new THREE.Mesh(this.box, material);
+    const torso = new THREE.Mesh(this.kit.geometries.box, material);
     torso.scale.set(0.42, 0.62, 0.3);
     torso.position.y = 1.18;
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), material);
@@ -196,7 +190,7 @@ export class RunScene {
     const limb = (x: number, y: number, z: number, length: number, width: number): THREE.Object3D => {
       const pivot = new THREE.Group();
       pivot.position.set(x, y, z);
-      const part = new THREE.Mesh(this.box, material);
+      const part = new THREE.Mesh(this.kit.geometries.box, material);
       part.scale.set(width, length, width);
       part.position.y = -length / 2;
       pivot.add(part);

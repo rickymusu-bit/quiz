@@ -739,6 +739,38 @@ try {
     }
     await context.close();
   }
+  // Catalogo dei pezzi (catalogo.html, solo sviluppo): tutti i pezzi, poi uno in quattro varianti.
+  try {
+    const context = await browser.newContext({ viewport: VIEWPORTS[0].viewport, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+    type Catalog = { ready: boolean; mode: string; pieces: { id: string; variant: number; primitives: number }[] };
+    const catalog = (): Promise<Catalog> => page.evaluate(() => (window as unknown as { __catalogo: Catalog }).__catalogo);
+    await page.goto(`${url}catalogo.html?t=2`);
+    await page.waitForFunction(() => (window as unknown as { __catalogo?: { ready: boolean } }).__catalogo?.ready === true, null, { timeout: 30_000 });
+    let c = await catalog();
+    assert.equal(c.mode, "tutti");
+    assert.equal(new Set(c.pieces.map((p) => p.id)).size, 15);
+    assert.ok(c.pieces.every((p) => p.primitives > 0));
+    const png = await page.screenshot({ path: join(artifacts, "catalogo-tutti.png") });
+    assert.ok((await luminanceSpread(png)) > 8, "catalogo apparentemente vuoto");
+    await page.keyboard.press("ArrowRight");
+    c = await catalog();
+    assert.equal(c.mode, "pezzo");
+    assert.equal(new Set(c.pieces.map((p) => p.id)).size, 1);
+    assert.deepEqual(c.pieces.map((p) => p.variant), [0, 1, 2, 3]);
+    await page.screenshot({ path: join(artifacts, `catalogo-${c.pieces[0]!.id}.png`) });
+    await page.keyboard.press("Escape");
+    assert.equal((await catalog()).mode, "tutti");
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log("ok   catalogo dei pezzi: 15 pezzi, un pezzo in quattro varianti");
+  } catch (error) {
+    failures++;
+    console.log(`FAIL catalogo dei pezzi: ${(error as Error).message}`);
+  }
   // Versione pubblicata sul sito (--mode pubblico): parametri di sviluppo ignorati, niente tasto A né riga di sviluppo.
   try {
     await build({ root, mode: "pubblico", logLevel: "warn" });
