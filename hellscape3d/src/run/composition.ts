@@ -13,7 +13,8 @@
  *   diritti più probabili per restare leggibili.
  * - Vincoli: tutto alle spalle del percorso (lato opposto alla camera), entro
  *   le quote della stanza, sovrapposizioni limitate (anche fra copie della
- *   striscia periodica), entro un budget di primitive.
+ *   striscia periodica), entro un budget di primitive e uno di triangoli (cupole
+ *   e anelli costano decine di parallelepipedi).
  * - Periodicità e pendenza: ogni pezzo si sposta in blocco (riportato nel
  *   periodo e alzato lungo la pendenza secondo il suo punto d'attacco), senza
  *   deformarsi; le copie della striscia lo ripetono senza giunture.
@@ -22,8 +23,8 @@
  */
 import type { Bounds } from "../kit/bounds.ts";
 import { boundsOf } from "../kit/bounds.ts";
-import type { Primitive } from "../kit/kit.ts";
-import { buildPiece, type Connector, type PieceId } from "../kit/pieces.ts";
+import { trianglesOf, type Primitive } from "../kit/kit.ts";
+import { buildPiece, PIECES, type Connector, type PieceId } from "../kit/pieces.ts";
 import { AXIS_ROTATIONS, IDENTITY, rotate, transformConnector, transformPrimitive, type Quat } from "../kit/transform.ts";
 import type { Vec3 } from "../layout/types.ts";
 import { rngFromSeed, type Rng } from "../logic/rng.ts";
@@ -31,12 +32,15 @@ import type { Room, RoomKind } from "./rooms.ts";
 
 /** Affinità PROVVISORIE dei pezzi per tipo di stanza ripetuta. */
 export const AFFINITY: Readonly<Partial<Record<RoomKind, Partial<Record<PieceId, number>>>>> = {
-  corridoio: { "trave-acciaio": 3, "trave-cemento": 3, condotta: 2, "tubo-corrugato": 2, lamiere: 2, "pilastro-rettangolare": 2, ringhiera: 1, scala: 1, "tubi-neon": 1 },
-  sala: { "pilastro-tondo": 3, "pilastro-rettangolare": 3, arcata: 3, cupola: 2, "trave-cemento": 2, scala: 1, "tubi-neon": 1 },
-  ponte: { reticolo: 3, cavi: 3, "trave-acciaio": 2, "pilastro-tondo": 1, "tubo-corrugato": 1, lamiere: 1, "tubi-neon": 1 },
-  pozzo: { torre: 3, scala: 3, "pilastro-tondo": 2, condotta: 2, "tubo-corrugato": 2, reticolo: 1, "tubi-neon": 1 },
-  partenza: { arcata: 3, cupola: 2, "pilastro-tondo": 2, "trave-cemento": 1, "tubi-neon": 1 },
+  corridoio: { "trave-acciaio": 3, "trave-cemento": 3, muro: 3, condotta: 2, "pilastro-rettangolare": 2, "tubo-corrugato": 2, lamiere: 2, ringhiera: 1, scala: 1, "tubi-neon": 1 },
+  sala: { "pilastro-tondo": 3, "pilastro-rettangolare": 3, arcata: 3, cupola: 2, muro: 2, "trave-cemento": 2, scala: 1, "tubi-neon": 1 },
+  ponte: { reticolo: 3, "trave-acciaio": 3, "pilastro-tondo": 2, muro: 1, cavi: 3, "tubo-corrugato": 1, lamiere: 1, "tubi-neon": 1 },
+  pozzo: { torre: 3, muro: 2, "pilastro-tondo": 2, condotta: 2, reticolo: 1, scala: 3, "tubo-corrugato": 2, "tubi-neon": 1 },
+  partenza: { arcata: 3, cupola: 2, "pilastro-tondo": 2, muro: 1, "trave-cemento": 1, "tubi-neon": 1 },
 };
+
+/** Ruolo del pezzo (kit/pieces.ts): solo le strutture caratterizzano una stanza. */
+export const isStructure = (id: PieceId): boolean => PIECES[id].role === "struttura";
 
 /** Limiti della composizione (provvisori). */
 export const COMPOSITION = Object.freeze({
@@ -46,6 +50,8 @@ export const COMPOSITION = Object.freeze({
   depth: 60,
   height: 50,
   budget: 1100,
+  /** Triangoli per periodo: il costo di disegno, che si ripete in ogni copia visibile della striscia. */
+  triangles: 30000,
   /** Pezzi più lunghi del periodo si sovrapporrebbero alle proprie copie. */
   maxLengthX: 46,
   /** Quota della sovrapposizione ammessa fra due pezzi, rispetto al più piccolo. */
@@ -67,20 +73,29 @@ function pickWeighted<T>(rng: Rng, items: readonly T[], weight: (item: T) => num
   return items.at(-1)!;
 }
 
-/** Dettagli: arricchiscono una stanza ma non possono caratterizzarla, quindi non sono mai dominanti. */
-export const ACCENTS: readonly PieceId[] = ["tubi-neon", "ringhiera", "lamiere"];
+/** Quota massima di accessori fra i pezzi posati: da soli lascerebbero la stanza vuota. */
+export const ACCESSORY_SHARE = 0.25;
 
-/** Tavolozza della stanza: un pezzo dominante (mai un dettaglio) e tre secondari, scelti con le affinità del tipo. */
+/**
+ * Tavolozza della stanza: una struttura dominante, una struttura secondaria e
+ * due accessori, scelti con le affinità del tipo.
+ */
 export function roomPalette(kind: RoomKind, rng: Rng): Composition["palette"] {
   const affinity = AFFINITY[kind] ?? AFFINITY.corridoio!;
   const ids = Object.keys(affinity) as PieceId[];
-  const dominant = pickWeighted(rng, ids.filter((id) => !ACCENTS.includes(id)), (id) => affinity[id]!);
+  const structures = ids.filter(isStructure),
+    accessories = ids.filter((id) => !isStructure(id));
+  const dominant = pickWeighted(rng, structures, (id) => affinity[id]!);
   const secondary: PieceId[] = [];
-  while (secondary.length < 3) {
-    const rest = ids.filter((id) => id !== dominant && !secondary.includes(id));
-    if (rest.length === 0) break;
-    secondary.push(pickWeighted(rng, rest, (id) => affinity[id]!));
-  }
+  const add = (pool: PieceId[], n: number): void => {
+    for (let i = 0; i < n; i++) {
+      const rest = pool.filter((id) => id !== dominant && !secondary.includes(id));
+      if (rest.length === 0) return;
+      secondary.push(pickWeighted(rng, rest, (id) => affinity[id]!));
+    }
+  };
+  add(structures, 1);
+  add(accessories, 2);
   return { dominant, secondary };
 }
 
@@ -103,13 +118,21 @@ export function composeRoom(seed: string, room: Room, period: number, tan: numbe
   const region = { minY: -COMPOSITION.height * s, maxY: COMPOSITION.height * s, minZ: -COMPOSITION.depth * s, maxZ: COMPOSITION.maxZ };
   const placed: Composition["pieces"] = [];
   const primitives: Primitive[] = [];
-  const free: Connector[] = [];
+  let triangles = 0;
+  /** Agganci liberi, con il pezzo a cui appartengono. */
+  const free: (Connector & { owner?: PieceId })[] = [];
   // Pezzo da posare: dominante con metà del peso, i secondari con il resto; e il dominante ogni volta che non è in testa,
   // così prevale anche quando è ingombrante e trova posto più di rado.
   const count = (id: PieceId): number => placed.filter((p) => p.id === id).length;
-  const nextId = (): PieceId => {
+  const accessories = palette.secondary.filter((id) => !isStructure(id)),
+    structures = palette.secondary.filter(isStructure);
+  const nextId = (target: Connector & { owner?: PieceId }): PieceId => {
     if (palette.secondary.some((id) => count(id) >= count(palette.dominant))) return palette.dominant;
-    return rng.next() < 0.5 ? palette.dominant : palette.secondary[Math.floor(rng.next() * palette.secondary.length)]!;
+    // Accessori: solo attaccati a una struttura e al più per una quota dei pezzi.
+    const accessoryShare = placed.filter((p) => !isStructure(p.id)).length / Math.max(1, placed.length + 1);
+    const onStructure = target.owner !== undefined && isStructure(target.owner);
+    if (accessories.length > 0 && onStructure && accessoryShare < ACCESSORY_SHARE && rng.next() < 0.45) return accessories[Math.floor(rng.next() * accessories.length)]!;
+    return structures.length > 0 && rng.next() < 0.35 ? structures[Math.floor(rng.next() * structures.length)]! : palette.dominant;
   };
 
   /**
@@ -141,9 +164,11 @@ export function composeRoom(seed: string, room: Room, period: number, tan: numbe
         if (intersection(bounds, shifted, dx) > limit) return false;
       }
     }
-    if (primitives.length + prims.length > COMPOSITION.budget) return false;
+    const cost = trianglesOf(prims);
+    if (primitives.length + prims.length > COMPOSITION.budget || triangles + cost > COMPOSITION.triangles) return false;
+    triangles += cost;
     primitives.push(...prims);
-    const world = piece.connectors.map((c) => transformConnector(c, q, { x: t.x + shift.x, y: t.y + shift.y, z: t.z }));
+    const world = piece.connectors.map((c) => ({ ...transformConnector(c, q, { x: t.x + shift.x, y: t.y + shift.y, z: t.z }), owner: id }));
     free.push(...world.filter((_, i) => i !== used));
     placed.push({ id, bounds, upright: UPRIGHT.includes(q) });
     return true;
@@ -157,10 +182,10 @@ export function composeRoom(seed: string, room: Room, period: number, tan: numbe
     if (tryPlace(palette.dominant, false, () => ({ q, t: at, used: -1 }))) n++;
   }
   // Crescita per agganci.
-  for (let a = 0; a < COMPOSITION.attempts && free.length > 0 && primitives.length < COMPOSITION.budget * 0.95; a++) {
+  for (let a = 0; a < COMPOSITION.attempts && free.length > 0 && primitives.length < COMPOSITION.budget * 0.95 && triangles < COMPOSITION.triangles * 0.95; a++) {
     const index = Math.floor(rng.next() * free.length);
     const target = free[index]!;
-    const ok = tryPlace(nextId(), true, (local) => {
+    const ok = tryPlace(nextId(target), true, (local) => {
       const k = Math.floor(rng.next() * local.length);
       const c = local[k]!;
       // Orientamenti che portano la direzione dell'aggancio contro quella del bersaglio; i diritti più probabili.

@@ -9,8 +9,9 @@ import { junctionRoomOf, roomOf, slopeOf, type Room } from "../src/run/rooms.ts"
 import { RUN_TIMING, RunDirector, type RunFrame } from "../src/run/runDirector.ts";
 import { STRIDE } from "../src/run/runScene.ts";
 import { primitiveBounds, type Bounds } from "../src/kit/bounds.ts";
-import { ACCENTS, COMPOSITION } from "../src/run/composition.ts";
-import { buildRoom, STRIP } from "../src/run/strip.ts";
+import { trianglesOf } from "../src/kit/kit.ts";
+import { ACCESSORY_SHARE, COMPOSITION, isStructure } from "../src/run/composition.ts";
+import { buildRoom, FAR, STRIP } from "../src/run/strip.ts";
 import { autoAction, newGame } from "./helpers.ts";
 
 function city(seed: string) {
@@ -289,12 +290,16 @@ test("composizione delle stanze: alle spalle del percorso, dominante che prevale
       rooms++;
       const c = build.composition!;
       assert.ok(c.pieces.length >= 3, `${room.kind}: solo ${c.pieces.length} pezzi`);
-      assert.ok(!ACCENTS.includes(c.palette.dominant), `${room.kind}: dettaglio dominante (${c.palette.dominant})`);
+      assert.ok(isStructure(c.palette.dominant), `${room.kind}: accessorio dominante (${c.palette.dominant})`);
+      // Accessori: una quota limitata dei pezzi, perché da soli lascerebbero la stanza vuota.
+      const accessories = c.pieces.filter((p) => !isStructure(p.id)).length;
+      assert.ok(accessories <= Math.ceil(ACCESSORY_SHARE * c.pieces.length) + 1, `${room.kind}: ${accessories} accessori su ${c.pieces.length} pezzi`);
       const ids = new Set(c.pieces.map((p) => p.id));
       assert.ok(ids.size <= 4 && [...ids].every((id) => id === c.palette.dominant || c.palette.secondary.includes(id)), `${room.kind}: pezzi fuori tavolozza`);
       const count = (id: string) => c.pieces.filter((p) => p.id === id).length;
       assert.ok([...ids].every((id) => count(c.palette.dominant) >= count(id)), `${room.kind}: il dominante non prevale`);
       assert.ok(c.primitives.length <= COMPOSITION.budget, `${room.kind}: ${c.primitives.length} primitive`);
+      assert.ok(trianglesOf(c.primitives) <= COMPOSITION.triangles, `${room.kind}: ${trianglesOf(c.primitives)} triangoli`);
       // Tutto alle spalle del percorso: la camera sta sempre dal lato +Z, quindi nulla copre il personaggio.
       for (const p of c.primitives) assert.ok(primitiveBounds(p).max.z <= COMPOSITION.maxZ + 1e-9, `${room.kind}: pezzo dal lato della camera`);
       // Sovrapposizioni limitate fra pezzi, anche con le copie vicine della striscia (più alte o più basse lungo la pendenza).
@@ -316,4 +321,22 @@ test("composizione delle stanze: alle spalle del percorso, dominante che prevale
     }
   }
   assert.ok(rooms > 30);
+});
+
+test("strato lontano: sagome oltre la megastruttura composta, sempre alle spalle del percorso", () => {
+  const { game, layout } = city("lontano-1");
+  for (const cell of Object.values(game.map.cells)) {
+    const room = roomOf(game.map, layout, cell.id);
+    const build = buildRoom(game.map.seed, room);
+    if (!build.periodic) continue;
+    const far = build.primitives.filter((p) => p.ref.key === "lontano");
+    assert.equal(far.length, FAR.items);
+    // Materiale senza luci: le sagome coprono molta parte dello schermo.
+    assert.ok(far.every((p) => p.material === "far"));
+    for (const p of far) {
+      const b = primitiveBounds(p);
+      assert.ok(b.max.z < -40, `${room.kind}: sagoma lontana troppo vicina al percorso (z fino a ${b.max.z.toFixed(1)})`);
+      assert.ok(p.position.z <= -FAR.near * Math.max(1, room.size) + 1e-9, `${room.kind}: sagoma più vicina dello strato lontano`);
+    }
+  }
 });

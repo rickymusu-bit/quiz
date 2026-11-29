@@ -752,7 +752,7 @@ try {
     await page.waitForFunction(() => (window as unknown as { __catalogo?: { ready: boolean } }).__catalogo?.ready === true, null, { timeout: 30_000 });
     let c = await catalog();
     assert.equal(c.mode, "tutti");
-    assert.equal(new Set(c.pieces.map((p) => p.id)).size, 15);
+    assert.equal(new Set(c.pieces.map((p) => p.id)).size, 16);
     assert.ok(c.pieces.every((p) => p.primitives > 0));
     const png = await page.screenshot({ path: join(artifacts, "catalogo-tutti.png") });
     assert.ok((await luminanceSpread(png)) > 8, "catalogo apparentemente vuoto");
@@ -766,7 +766,7 @@ try {
     assert.equal((await catalog()).mode, "tutti");
     assert.deepEqual(errors, []);
     await context.close();
-    console.log("ok   catalogo dei pezzi: 15 pezzi, un pezzo in quattro varianti");
+    console.log("ok   catalogo dei pezzi: 16 pezzi, un pezzo in quattro varianti");
   } catch (error) {
     failures++;
     console.log(`FAIL catalogo dei pezzi: ${(error as Error).message}`);

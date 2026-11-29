@@ -111,19 +111,20 @@ Lo script di registrazione accetta `--reload-after N` per ricaricare la pagina d
 
 ## Catalogo dei pezzi della megastruttura
 
-Primo passo della composizione delle stanze con elementi di ingegneria civile ed edile, al posto delle forme astratte dei Builders (conversazione del 29 novembre). `kit/pieces.ts` contiene 15 pezzi parametrici:
+Primo passo della composizione delle stanze con elementi di ingegneria civile ed edile, al posto delle forme astratte dei Builders (conversazione del 29 novembre). `kit/pieces.ts` contiene 16 pezzi parametrici:
 - travi: d'acciaio a doppio T o a T, di cemento;
 - pilastri di cemento: tondi e rettangolari;
 - strutture: reticoli d'acciaio, cavi di sospensione, ringhiere, arcate, torri, cupole;
 - tubi: condotte di cemento, tubi corrugati;
-- altro: fogli di lamiera, scale, tubi al neon (plafoniere appese, fasci a muro, tubi sciolti appesi storti).
+- altro: fogli di lamiera, scale, tubi al neon (plafoniere appese, fasci a muro, tubi sciolti appesi storti);
+- muri di cemento: verticali, con lesene, aperture e fasce, o solette orizzontali su nervature.
 
 Ogni pezzo:
 - è costruito in coordinate locali (base in y = 0, lunghezza lungo X);
 - ha varianti di misura e proporzione dal seme;
 - dichiara i punti d'aggancio, che la composizione delle stanze userà per attaccare pezzi ad altri pezzi.
 
-Le forme del kit comprendono ora calotte (cupole), anelli (collari, tubi corrugati), cilindri orientati fra due punti (cavi, aste) e una superficie luminosa (tubi al neon). Geometrie e materiali stanno in un solo punto (`render/instancing.ts`, `createKit`), condiviso da città, scena di corsa e catalogo. `kit/bounds.ts` calcola l'ingombro anche dei pezzi ruotati; un test lo confronta con three.js.
+Le forme del kit comprendono ora calotte (cupole), anelli (collari delle cupole), cilindri orientati fra due punti (cavi, aste) e una superficie luminosa (tubi al neon). I cilindri sotto 0,4 di diametro si disegnano come aste a sei lati, che a quella scala non si distinguono e costano la metà; i collari dei tubi corrugati sono cilindri corti invece di anelli, per lo stesso motivo. Geometrie e materiali stanno in un solo punto (`render/instancing.ts`, `createKit`), condiviso da città, scena di corsa e catalogo; `SHAPE_TRIANGLES` (`kit/kit.ts`) riporta i triangoli di ciascuna forma e un test la confronta con le geometrie. `kit/bounds.ts` calcola l'ingombro anche dei pezzi ruotati; un test lo confronta con three.js.
 
 `catalogo.html` (solo sviluppo) mostra tutti i pezzi, ognuno accanto a un corridore alto 1,9 per la scala. Con ← → si vede un pezzo alla volta in quattro varianti, Esc torna a tutti; anche `?pezzo=ID`. I pezzi ruotano lentamente; restano fermi con il movimento ridotto o con `?t=S`.
 
@@ -136,22 +137,24 @@ Le forme del kit comprendono ora calotte (cupole), anelli (collari, tubi corruga
 - **Stanze** (`run/rooms.ts`). Ogni casella è una stanza con un tipo (corridoio, sala, ponte sul vuoto, pozzo), una grandezza e una pendenza (salita, piano, discesa). Il tipo è estratto con pesi provvisori per distretto, da un flusso decorativo del seme. La pendenza viene dalla quota della casella successiva nella città generata. Partenza e uscita hanno stanze proprie, provvisorie in attesa di quelle disegnate. La stanza del bivio è una stanza di passaggio, non una casella, con una porta per ramo.
 - **Geometria** (`run/strip.ts`). Usa i pezzi e le tinte neutre del kit, in scala da megastruttura, con piloni che scendono fino a −160 e si perdono nella nebbia. Le stanze ripetute sono strisce periodiche di 48 unità; in pendenza restano periodiche, con le strutture verticali sempre verticali. Bivio e uscita hanno una parete di fondo con le porte: stipiti chiari al bivio, varco luminoso all'uscita.
 - **Megastruttura** (`run/composition.ts`). Nelle stanze ripetute è composta con i pezzi del catalogo (`kit/pieces.ts`): una costruzione insensata, «tumorale», di elementi di ingegneria civile ed edile.
-  - **Tavolozza**: dal seme e dal tipo di stanza, un pezzo dominante e tre secondari, con affinità per tipo:
+  - **Ruoli** (`kit/pieces.ts`). Le strutture hanno massa e possono caratterizzare una stanza: travi, pilastri, reticoli, arcate, torri, cupole, condotte, muri. Gli accessori decorano: cavi, ringhiere, lamiere, scale, tubi corrugati, neon. Da soli lascerebbero la stanza vuota.
+  - **Tavolozza**: dal seme e dal tipo di stanza, una struttura dominante, una struttura secondaria e due accessori, con affinità per tipo:
     - corridoio: travi, condotte, tubi corrugati, pilastri rettangolari;
     - sala: pilastri, arcate, cupole;
     - ponte: reticoli, cavi, travi d'acciaio;
     - pozzo: torri, scale, condotte;
     - partenza: arcate, cupole.
 
-    Neon, ringhiere e lamiere sono dettagli e non sono mai dominanti. Il dominante occupa in mediana metà dei pezzi e prevale sempre.
+    Il dominante è sempre una struttura, occupa in mediana metà dei pezzi e prevale sempre. Gli accessori si attaccano solo a strutture e sono al più un quarto dei pezzi.
   - **Crescita**: alcuni nuclei del dominante, poi pezzi attaccati ai punti d'aggancio liberi, in uno qualsiasi dei 24 orientamenti a 90°: scale capovolte, pilastri coricati, cupole rovesciate. Gli orientamenti diritti sono più probabili quando l'aggancio lo consente; in mediana sono diritti fra un terzo e metà dei pezzi.
   - **Vincoli**:
     - tutto alle spalle del percorso (z ≤ −2), mentre la camera sta sempre dal lato opposto;
     - sovrapposizioni fra pezzi entro il 12% del più piccolo, anche con le copie vicine della striscia;
     - pezzi lunghi al massimo 46 lungo X;
-    - al massimo 1100 primitive.
+    - al massimo 1100 primitive e 30 000 triangoli per periodo. Il secondo limite conta il costo di disegno, che si ripete in ogni copia visibile della striscia: una cupola costa quanto 38 parallelepipedi.
   - **Periodicità e pendenza**: ogni pezzo si sposta in blocco, riportato nel periodo e alzato lungo la pendenza, senza deformarsi: i collari di una condotta restano sulla condotta. Le copie della striscia lo ripetono senza giunture.
-  - **Misure** su circa 700 stanze di 12 città: da 29 a 86 pezzi per stanza in mediana secondo il tipo, al massimo circa 1300 primitive con il percorso, al massimo 31 ms per comporre una stanza.
+  - **Misure** su circa 650 stanze di 12 città: da 39 a 72 pezzi per stanza in mediana secondo il tipo, al massimo circa 1340 primitive e 35 000 triangoli per periodo con il percorso (mediana 22 500), al massimo 38 ms per comporre una stanza.
+  - **Sfondo**. Oltre la composizione c'è uno strato lontano di 10 grandi sagome semplici per periodo (torri, muraglie, solette) fra 70 e 190 unità di profondità. La nebbia ha il colore di una foschia scura invece del nero, così il lontano sfuma invece di restare vuoto. Le sagome usano un materiale senza luci, sono ordinate dalla più vicina e si disegnano dopo il resto, così la profondità scarta i pixel coperti: in SwiftShader (CI) coprono una parte grande dello schermo e il costo dipende dai pixel. Valori provvisori.
   - Le rotazioni composte (`kit/transform.ts`, quaternioni e angoli di Eulero XYZ) sono verificate contro three.js.
   - Parametri provvisori. La strada fatta di elementi della megastruttura, la luce dei neon e le texture sono i passi successivi.
 - **Regia** (`run/runDirector.ts`):

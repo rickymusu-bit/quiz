@@ -19,6 +19,7 @@ const LOCAL: Readonly<Record<KitShape, { min: Vec3; max: Vec3 }>> = {
   cylinder: { min: { x: -0.5, y: -0.5, z: -0.5 }, max: { x: 0.5, y: 0.5, z: 0.5 } },
   dome: { min: { x: -0.5, y: 0, z: -0.5 }, max: { x: 0.5, y: 1, z: 0.5 } },
   ring: { min: { x: -0.5, y: -0.5, z: -0.06 }, max: { x: 0.5, y: 0.5, z: 0.06 } },
+  rod: { min: { x: -0.5, y: -0.5, z: -0.5 }, max: { x: 0.5, y: 0.5, z: 0.5 } },
 };
 
 function rotate(v: Vec3, r: Vec3): Vec3 {

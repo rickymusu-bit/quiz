@@ -22,14 +22,31 @@ import type { Mass, Vec3 } from "../layout/types.ts";
 import { ABYSS_Y, TILE, tileScale, WALKWAY } from "../scene/dimensions.ts";
 import type { SceneModel, SceneSegment } from "../scene/model.ts";
 
-/** `glow`: superficie luminosa (tubi al neon). */
-export type KitMaterial = "concrete" | "metal" | "dark" | "glow";
+/**
+ * `glow`: superficie luminosa (tubi al neon). `far`: sagome lontane, senza
+ * illuminazione (nella foschia non si vedrebbe) e quindi poco costose da
+ * disegnare anche quando coprono gran parte dello schermo.
+ */
+export type KitMaterial = "concrete" | "metal" | "dark" | "glow" | "far";
 /**
  * Forme unitarie: `box` cubo di lato 1 centrato; `cylinder` diametro e altezza 1, asse Y, centrato;
  * `dome` calotta emisferica di diametro 1 con la base in y = 0 e la sommità in y = 1;
- * `ring` anello (toro) di diametro esterno circa 1, nel piano XY, asse Z, sezione 0,12.
+ * `ring` anello (toro) di diametro esterno circa 1, nel piano XY, asse Z, sezione 0,12;
+ * `rod` come `cylinder` ma a sei lati, per gli elementi sottili (vedi `ROD_DIAMETER`).
  */
-export type KitShape = "box" | "cylinder" | "dome" | "ring";
+export type KitShape = "box" | "cylinder" | "dome" | "ring" | "rod";
+/**
+ * Triangoli di ciascuna forma nelle geometrie di `createKit` (render/instancing.ts;
+ * un test le confronta): il costo di disegno di una primitiva.
+ */
+export const SHAPE_TRIANGLES: Readonly<Record<KitShape, number>> = Object.freeze({ box: 12, cylinder: 48, dome: 456, ring: 288, rod: 24 });
+/**
+ * Sotto questo diametro un cilindro si disegna come asta a sei lati (cavi,
+ * montanti, aste dei reticoli): la differenza non si vede e costa la metà.
+ */
+export const ROD_DIAMETER = 0.4;
+const roundShape = (diameter: number): KitShape => (diameter < ROD_DIAMETER ? "rod" : "cylinder");
+export const trianglesOf = (primitives: readonly Primitive[]): number => primitives.reduce((sum, p) => sum + SHAPE_TRIANGLES[p.shape], 0);
 export type ElementKind = "tile" | "pillar" | "walkway" | "mass";
 
 /** Elemento del modello a cui appartiene una primitiva: serve a renderla trasparente se fa da ostacolo. */
@@ -111,7 +128,7 @@ export class Builder {
   }
 
   cylinder(material: KitMaterial, position: Vec3, diameter: number, height: number, color = 0): void {
-    this.primitives.push({ shape: "cylinder", material, position, rotation: { x: 0, y: 0, z: 0 }, scale: { x: diameter, y: height, z: diameter }, color, ref: this.ref });
+    this.primitives.push({ shape: roundShape(diameter), material, position, rotation: { x: 0, y: 0, z: 0 }, scale: { x: diameter, y: height, z: diameter }, color, ref: this.ref });
   }
 
   /** Cilindro con l'asse da `a` a `b` (cavi, aste, tubi). */
@@ -124,7 +141,7 @@ export class Builder {
     if (length < 1e-6) return;
     // Rz porta l'asse Y sulla direzione nel piano verticale, Ry la orienta in pianta (ordine XYZ di Three.js).
     this.primitives.push({
-      shape: "cylinder",
+      shape: roundShape(diameter),
       material,
       position: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 },
       rotation: { x: 0, y: Math.atan2(-dz, dx), z: Math.atan2(dy, run) - Math.PI / 2 },
