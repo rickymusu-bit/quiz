@@ -41,11 +41,12 @@ export type PieceId =
   | "tubo-corrugato"
   | "lamiere"
   | "scala"
-  | "lampada-alogena";
+  | "tubi-neon";
 
 const between = (rng: Rng, a: number, b: number): number => a + rng.next() * (b - a);
 const X = (s: 1 | -1): Vec3 => ({ x: s, y: 0, z: 0 });
 const Y = (s: 1 | -1): Vec3 => ({ x: 0, y: s, z: 0 });
+const Z = (s: 1 | -1): Vec3 => ({ x: 0, y: 0, z: s });
 
 /** Tinta del calcestruzzo con una lieve variazione. */
 const concrete = (rng: Rng, base: number = CONCRETE.pillar): number => shade(base, 0.85 + rng.next() * 0.3);
@@ -332,24 +333,60 @@ function stairs(b: Builder, rng: Rng): Connector[] {
   ];
 }
 
-/** Lampade alogene: palo o traliccio con un gruppo di proiettori luminosi. */
-function halogen(b: Builder, rng: Rng): Connector[] {
-  const height = between(rng, 5, 12),
-    lamps = 1 + Math.floor(rng.next() * 4);
-  b.cylinder("metal", { x: 0, y: height / 2, z: 0 }, 0.22, height);
-  b.box("metal", { x: 0, y: height, z: 0 }, { x: 0.2, y: 0.2, z: lamps * 0.9 + 0.4 });
-  for (let l = 0; l < lamps; l++) {
-    const z = (l - (lamps - 1) / 2) * 0.9;
-    // Proiettore inclinato verso il basso; la superficie luminosa sta sulla sua faccia anteriore, ruotata con lui.
-    const tilt = -0.5,
-      housing = { x: 0.25, y: height - 0.35 };
-    b.box("dark", { ...housing, z }, { x: 0.5, y: 0.6, z: 0.7 }, 0, { x: 0, y: 0, z: tilt });
-    b.box("glow", { x: housing.x + 0.27 * Math.cos(tilt), y: housing.y + 0.27 * Math.sin(tilt), z }, { x: 0.04, y: 0.5, z: 0.58 }, 0, { x: 0, y: 0, z: tilt });
+/**
+ * Tubi al neon, in tre varianti: plafoniera appesa a due cavi (carter metallico
+ * con uno o più tubi sotto), fascio di tubi paralleli su staffe a muro, tubi
+ * sciolti appesi storti a un cavo, come sul punto di cadere.
+ */
+function neon(b: Builder, rng: Rng): Connector[] {
+  const kind = Math.floor(rng.next() * 3);
+  const tube = 0.09;
+  if (kind === 0) {
+    // Plafoniera: appesa dall'alto (aggancio in cima), i tubi sotto il carter.
+    const length = between(rng, 1.8, 3.6),
+      tubes = 1 + Math.floor(rng.next() * 3),
+      drop = between(rng, 2, 6);
+    const y = 0.4;
+    const width = tubes * 0.22 + 0.16;
+    b.box("dark", { x: 0, y: y + 0.08, z: 0 }, { x: length, y: 0.16, z: width });
+    for (let t = 0; t < tubes; t++) {
+      const z = (t - (tubes - 1) / 2) * 0.22;
+      b.cylinderBetween("glow", { x: -length / 2 + 0.1, y: y - 0.05, z }, { x: length / 2 - 0.1, y: y - 0.05, z }, tube);
+    }
+    for (const end of [-1, 1]) b.cylinderBetween("metal", { x: end * length * 0.4, y: y + 0.16, z: 0 }, { x: end * length * 0.4, y: y + drop, z: 0 }, 0.025);
+    return [{ position: { x: 0, y: y + drop, z: 0 }, direction: Y(1) }];
   }
-  return [
-    { position: { x: 0, y: 0, z: 0 }, direction: Y(-1) },
-    { position: { x: 0, y: height / 2, z: 0 }, direction: X(-1) },
-  ];
+  if (kind === 1) {
+    // Fascio a muro: tubi orizzontali uno sopra l'altro, su staffe con il dorso sul piano z = 0.
+    const length = between(rng, 2.4, 6),
+      rows = 3 + Math.floor(rng.next() * 5);
+    const gap = between(rng, 0.25, 0.5);
+    const height = rows * gap + 0.2;
+    for (const x of [-length / 2 + 0.3, length / 2 - 0.3]) b.box("metal", { x, y: height / 2, z: 0.1 }, { x: 0.08, y: height, z: 0.2 });
+    for (let r = 0; r < rows; r++) {
+      const y = 0.2 + r * gap;
+      const short = rng.next() < 0.2 ? between(rng, 0.3, 0.7) : 1;
+      b.cylinderBetween("glow", { x: -length / 2, y, z: 0.24 }, { x: -length / 2 + length * short, y, z: 0.24 }, tube);
+    }
+    return [{ position: { x: 0, y: height / 2, z: 0 }, direction: Z(-1) }];
+  }
+  // Tubi sciolti: appesi a un cavo per un capo solo, storti. Il cavo sta tanto in alto che il tubo più basso arriva a terra.
+  const count = 2 + Math.floor(rng.next() * 3);
+  const loose = Array.from({ length: count }, (_, t) => ({
+    x: (t - (count - 1) / 2) * between(rng, 0.6, 1.1),
+    length: between(rng, 1.2, 2.4),
+    swing: between(rng, -0.6, 0.6),
+    drop: between(rng, 0.8, 2),
+    z: between(rng, -0.3, 0.3),
+  }));
+  const top = Math.max(...loose.map((l) => l.drop + Math.cos(l.swing) * l.length)) + 0.2;
+  for (const l of loose) {
+    const hang = { x: l.x, y: top - l.drop, z: 0 };
+    b.cylinderBetween("metal", hang, { x: l.x, y: top, z: 0 }, 0.02);
+    b.cylinderBetween("glow", hang, { x: l.x + Math.sin(l.swing) * l.length, y: hang.y - Math.cos(l.swing) * l.length, z: l.z }, tube);
+  }
+  b.box("metal", { x: 0, y: top, z: 0 }, { x: count * 1.1 + 0.4, y: 0.06, z: 0.06 });
+  return [{ position: { x: 0, y: top, z: 0 }, direction: Y(1) }];
 }
 
 export const PIECES: Readonly<Record<PieceId, { name: string; build(b: Builder, rng: Rng): Connector[] }>> = {
@@ -367,7 +404,7 @@ export const PIECES: Readonly<Record<PieceId, { name: string; build(b: Builder, 
   "tubo-corrugato": { name: "Tubo corrugato", build: corrugated },
   lamiere: { name: "Fogli di lamiera", build: sheets },
   scala: { name: "Scala", build: stairs },
-  "lampada-alogena": { name: "Lampade alogene", build: halogen },
+  "tubi-neon": { name: "Tubi al neon", build: neon },
 };
 
 export const PIECE_IDS = Object.keys(PIECES) as PieceId[];

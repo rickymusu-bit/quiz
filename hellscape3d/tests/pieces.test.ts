@@ -21,7 +21,7 @@ const CHARACTER: Readonly<Record<PieceId, KitMaterial>> = {
   "tubo-corrugato": "metal",
   lamiere: "metal",
   scala: "concrete",
-  "lampada-alogena": "glow",
+  "tubi-neon": "glow",
 };
 
 test("catalogo dei pezzi: deterministici, varianti diverse, numeri finiti, materiali giusti, entro il budget", () => {
@@ -37,9 +37,14 @@ test("catalogo dei pezzi: deterministici, varianti diverse, numeri finiti, mater
       assert.equal(p.ref.key, `pezzo:${id}`);
     }
     assert.ok(a.primitives.some((p) => p.material === CHARACTER[id]), `${id}: manca il materiale ${CHARACTER[id]}`);
-    // Base a terra (y ≈ 0): gli appoggi delle travi scendono di poco.
+    // Base a terra (y ≈ 0) in ogni variante: gli appoggi delle travi scendono di poco.
+    for (let v = 0; v < 12; v++) {
+      const variant = buildPiece(id, rngFromSeed("pezzi", `${id}:${v}`));
+      const vb = boundsOf(variant.primitives);
+      assert.ok(vb.min.y > -0.5 && vb.min.y < 1.5, `${id}, variante ${v}: base a quota ${vb.min.y.toFixed(2)}`);
+      assert.ok(variant.primitives.length <= 400, `${id}, variante ${v}: ${variant.primitives.length} primitive`);
+    }
     const b = boundsOf(a.primitives);
-    assert.ok(b.min.y > -0.5 && b.min.y < 1.5, `${id}: base a quota ${b.min.y.toFixed(2)}`);
     // Agganci: dentro l'ingombro (con un margine) e con una direzione unitaria lungo un asse.
     assert.ok(a.connectors.length > 0, `${id}: senza agganci`);
     for (const c of a.connectors) {

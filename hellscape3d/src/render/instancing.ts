@@ -27,8 +27,8 @@ export function createKit(): KitMeshes & { dispose(): void } {
     concrete: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.04 }),
     metal: new THREE.MeshStandardMaterial({ color: 0x70757d, roughness: 0.45, metalness: 0.6 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x2f3136, roughness: 0.9, metalness: 0.1 }),
-    // Lampade alogene: superficie luminosa, senza luci vere (costose); l'atmosfera luminosa arriverà con la taratura.
-    glow: new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffe6a8, emissiveIntensity: 2.2, roughness: 0.3 }),
+    // Tubi al neon: luce fredda, superficie luminosa senza luci vere (costose); l'atmosfera luminosa arriverà con la taratura.
+    glow: new THREE.MeshStandardMaterial({ color: 0xeef9ff, emissive: 0xc8ecff, emissiveIntensity: 2.4, roughness: 0.3 }),
   };
   return {
     geometries,
