@@ -44,7 +44,6 @@ export interface RoomBuild {
   angle: number;
   /** Centri delle porte nella parete di fondo (bivio: una per ramo; uscita: una). */
   doors: Vec3[];
-  /** Megastruttura composta con i pezzi del catalogo (stanze ripetute). */
 }
 
 /** Angolo della stanza secondo la pendenza. */
