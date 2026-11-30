@@ -12,13 +12,13 @@
  *
  * Le proporzioni seguono la grandezza della stanza: architettura smisurata
  * rispetto al personaggio, che si perde nella nebbia (riferimento di atmosfera:
- * Blame!, specifica §6). Nelle stanze ripetute la megastruttura è composta con i
- * pezzi del catalogo (`composition.ts`), alle spalle del percorso.
+ * Blame!, specifica §6). Le stanze ripetute sono per ora vuote, con il solo
+ * percorso: la composizione casuale è stata tolta il 30 novembre, in attesa
+ * delle descrizioni delle stanze.
  */
 import { Builder, CONCRETE, DISTRICT_TINT, KIT, shade, type Primitive } from "../kit/kit.ts";
 import { rngFromSeed, type Rng } from "../logic/rng.ts";
 import type { Vec3 } from "../layout/types.ts";
-import { composeRoom, type Composition } from "./composition.ts";
 import type { Room } from "./rooms.ts";
 
 export const STRIP = Object.freeze({
@@ -45,7 +45,6 @@ export interface RoomBuild {
   /** Centri delle porte nella parete di fondo (bivio: una per ramo; uscita: una). */
   doors: Vec3[];
   /** Megastruttura composta con i pezzi del catalogo (stanze ripetute). */
-  composition: Composition | null;
 }
 
 /** Angolo della stanza secondo la pendenza. */
@@ -91,43 +90,6 @@ function deckPillars(b: Builder, x0: number, x1: number): void {
   for (let x = x0 + 6; x < x1; x += 12) {
     b.box("concrete", { x, y: (-STRIP.deckThickness + STRIP.bottom) / 2, z: 0 }, { x: 0.8, y: -STRIP.deckThickness - STRIP.bottom, z: 0.8 }, CONCRETE.pillar);
     for (let y = -STRIP.deckThickness - KIT.braceSpacing; y > -40; y -= KIT.braceSpacing) b.box("dark", { x, y, z: 0 }, { x: 1.1, y: 0.25, z: 1.1 });
-  }
-}
-
-/**
- * Strato lontano: grandi sagome semplici (torri, muraglie, solette) oltre la
- * megastruttura composta, che la foschia sfuma. Riempie lo sfondo senza il
- * costo dei pezzi del catalogo. PROVVISORIO.
- */
-export const FAR = Object.freeze({ near: 70, far: 190, items: 10 });
-
-function farLayer(b: Builder, room: Room, seed: string): void {
-  const rng = rngFromSeed(seed, `lontano:${room.key}`);
-  const P = STRIP.period;
-  const near = FAR.near * Math.max(1, room.size);
-  b.ref = { kind: "mass", key: "lontano" };
-  for (let i = 0; i < FAR.items; i++) {
-    const x = rng.next() * P,
-      z = -(near + rng.next() * (FAR.far - near));
-    // Colore piatto (materiale senza luci): poco più scuro della foschia, che lo sfuma con la distanza.
-    const tint = shade(0x3a3e46, 0.7 + rng.next() * 0.35);
-    const kind = rng.next();
-    if (kind < 0.45) {
-      // Torre o pilone: dal fondo fino a una quota a caso.
-      const w = 6 + rng.next() * 20,
-        top = -40 + rng.next() * 220;
-      b.box("far", { x, y: (top + STRIP.bottom * 1.5) / 2, z }, { x: w, y: top - STRIP.bottom * 1.5, z: w * (0.6 + rng.next() * 0.8) }, tint);
-    } else if (kind < 0.75) {
-      // Muraglia parallela al percorso.
-      const length = 20 + rng.next() * 28,
-        h = 40 + rng.next() * 140,
-        y = -60 + rng.next() * 120;
-      b.box("far", { x, y, z }, { x: length, y: h, z: 3 + rng.next() * 6 }, tint);
-    } else {
-      // Soletta sospesa, vista di taglio.
-      const length = 20 + rng.next() * 28;
-      b.box("far", { x, y: -80 + rng.next() * 200, z }, { x: length, y: 1.5 + rng.next() * 2.5, z: 15 + rng.next() * 30 }, tint);
-    }
   }
 }
 
@@ -179,12 +141,11 @@ export function buildRoom(seed: string, room: Room): RoomBuild {
     deckPillars(b, x0, 0);
     megaWall(b, x0, STRIP.wall + 8, -9 * room.size, 80 * room.size, room.size, rng);
     const doors = endWall(b, room.kind === "uscita" ? 1 : room.doors, room.kind === "uscita", room.size);
-    return { room, primitives: b.primitives, periodic: false, angle: 0, doors, composition: null };
+    return { room, primitives: b.primitives, periodic: false, angle: 0, doors };
   }
   walkway(b, 0, P, tint, rng);
   deckPillars(b, 0, P);
   if (room.kind === "partenza") startArches(b, 0, P);
-  farLayer(b, room, seed);
   const angle = roomAngle(room);
   // Pendenza: la striscia si inclina restando periodica; le strutture verticali restano verticali.
   const tan = Math.tan(angle);
@@ -195,7 +156,5 @@ export function buildRoom(seed: string, room: Room): RoomBuild {
     const position = { ...p.position, x, y: p.position.y + x * tan };
     return follows(p) ? { ...p, position, rotation: { ...p.rotation, z: p.rotation.z + angle }, scale: { ...p.scale, x: p.scale.x / Math.cos(angle) } } : { ...p, position };
   });
-  // Megastruttura: i pezzi del catalogo, già riportati nel periodo e alzati lungo la pendenza in blocco (composition.ts).
-  const composition = composeRoom(seed, room, P, tan, path);
-  return { room, primitives: [...path, ...composition.primitives], periodic: true, angle, doors: [], composition };
+  return { room, primitives: path, periodic: true, angle, doors: [] };
 }

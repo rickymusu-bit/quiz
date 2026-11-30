@@ -118,7 +118,15 @@ export class RunScene {
     this.camera.updateProjectionMatrix();
   }
 
+  private lastPose: CameraPose | null = null;
+
+  /** Ultima posa impostata (per i test). */
+  cameraPose(): CameraPose | null {
+    return this.lastPose;
+  }
+
   setCameraPose(pose: CameraPose): void {
+    this.lastPose = pose;
     this.camera.position.set(...pose.position);
     this.camera.fov = pose.fov;
     this.camera.lookAt(...pose.target);
@@ -161,8 +169,11 @@ export class RunScene {
   }
 
   /** Coordinate in pixel CSS di un punto della stanza (porte del bivio), o null se fuori dall'inquadratura. */
-  project(p: Vec3): { x: number; y: number } | null {
-    const v = new THREE.Vector3(p.x, p.y, p.z).add(this.world.position).project(this.camera);
+  project(p: Vec3, inWorld = true): { x: number; y: number } | null {
+    const v = new THREE.Vector3(p.x, p.y, p.z);
+    // I punti della stanza scorrono con la striscia; i corridori stanno fermi nella scena.
+    if (inWorld) v.add(this.world.position);
+    v.project(this.camera);
     if (v.z < -1 || v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return null;
     const canvas = this.renderer.domElement;
     return { x: ((v.x + 1) / 2) * canvas.clientWidth, y: ((1 - v.y) / 2) * canvas.clientHeight };

@@ -1,8 +1,8 @@
 /**
  * Stanze composte della scena di corsa, preparate in anticipo.
  *
- * Comporre una stanza (run/composition.ts) richiede decine di millisecondi, a
- * volte più di cento: fatto all'ingresso nella stanza, produrrebbe uno scatto.
+ * Comporre una stanza può richiedere decine di millisecondi o più: fatto
+ * all'ingresso nella stanza, produrrebbe uno scatto.
  * Le stanze che serviranno presto si compongono quindi in un worker
  * (run/roomWorker.ts), una alla volta e nell'ordine chiesto, mentre il gioco
  * continua. Se una stanza serve prima che il worker l'abbia pronta, si

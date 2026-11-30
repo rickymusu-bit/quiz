@@ -16,7 +16,8 @@
  * SVILUPPO: mostra quella stanza), ?t=S (SOLO TEST: istante fisso).
  * Tasti: 1–4 risposte e alternative, Invio lancia il dado, Spazio o S
  * saltano la regia, F accelera ×3, V cambia inquadratura, A esegue
- * un'azione automatica (sviluppo).
+ * un'azione automatica (sviluppo). Frecce tenute premute, o trascinamento
+ * sulla scena con il dito o il mouse: la camera gira attorno al giocatore.
  */
 import "katex/dist/katex.min.css";
 import "./ui/hud.css";
@@ -407,6 +408,40 @@ window.addEventListener("pagehide", () => {
   if (question) saveQuestionClock(storage, question.key, question.timer.remaining);
 });
 
+/**
+ * Camera attorno al giocatore: frecce tenute premute (gradi al secondo) e trascinamento sulla scena (gradi per pixel).
+ * Sinistra e destra girano lo sguardo, su e giù alzano e abbassano la camera; trascinando, la scena segue il dito.
+ */
+const ORBIT_KEYS = { speed: 100, ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as const;
+const ORBIT_DRAG = { yaw: 0.3, pitch: 0.25 };
+const heldArrows = new Set<"ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown">();
+const typing = (target: EventTarget | null): boolean => target instanceof HTMLElement && target.closest("input, select, textarea") !== null;
+window.addEventListener("keydown", (event) => {
+  if ((event.code === "ArrowLeft" || event.code === "ArrowRight" || event.code === "ArrowUp" || event.code === "ArrowDown") && !typing(event.target)) {
+    heldArrows.add(event.code);
+    event.preventDefault();
+  }
+});
+window.addEventListener("keyup", (event) => heldArrows.delete(event.code as "ArrowLeft"));
+window.addEventListener("blur", () => heldArrows.clear());
+let drag: { id: number; x: number; y: number } | null = null;
+canvas.style.touchAction = "none";
+canvas.addEventListener("pointerdown", (event) => {
+  if (drag || (event.pointerType === "mouse" && event.button !== 0)) return;
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (!drag || event.pointerId !== drag.id) return;
+  view.rotateCamera?.((event.clientX - drag.x) * ORBIT_DRAG.yaw, -(event.clientY - drag.y) * ORBIT_DRAG.pitch);
+  drag = { ...drag, x: event.clientX, y: event.clientY };
+});
+const endDrag = (event: PointerEvent): void => {
+  if (drag?.id === event.pointerId) drag = null;
+};
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
   const digit = /^Digit([1-4])$/.exec(event.code)?.[1] ?? /^Numpad([1-4])$/.exec(event.code)?.[1];
@@ -453,6 +488,16 @@ function loop(now: number): void {
   const elapsed = Math.max(0, (now - last) / 1000);
   last = now;
   view.update(Math.min(0.25, elapsed) * speed);
+  if (heldArrows.size > 0) {
+    let yaw = 0,
+      pitch = 0;
+    for (const key of heldArrows) {
+      yaw += ORBIT_KEYS[key][0];
+      pitch += ORBIT_KEYS[key][1];
+    }
+    const step = ORBIT_KEYS.speed * Math.min(0.1, elapsed);
+    view.rotateCamera?.(yaw * step, pitch * step);
+  }
   draw(Math.min(1, elapsed));
   requestAnimationFrame(loop);
 }

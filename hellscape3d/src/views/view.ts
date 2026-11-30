@@ -32,6 +32,8 @@ export interface GameView {
   forkAnchor(cellId: string, to: string): { x: number; y: number } | null;
   /** Tasto V: cambio d'inquadratura, se la vista lo prevede. */
   toggleMode(): void;
+  /** Frecce o trascinamento: la camera gira attorno al giocatore (gradi), se la vista lo prevede. */
+  rotateCamera?(yaw: number, pitch: number): void;
   /** Dati per i test e le verifiche. */
   debug(): Record<string, unknown>;
   /** Testo per la riga di sviluppo. */

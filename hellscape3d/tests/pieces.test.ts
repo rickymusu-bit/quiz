@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { boundsOf, primitiveBounds } from "../src/kit/bounds.ts";
-import { Builder, SHAPE_TRIANGLES, type KitMaterial, type KitShape } from "../src/kit/kit.ts";
-import { createKit } from "../src/render/instancing.ts";
+import { Builder, type KitMaterial } from "../src/kit/kit.ts";
 import { buildPiece, PIECE_IDS, type PieceId } from "../src/kit/pieces.ts";
 import { rngFromSeed } from "../src/logic/rng.ts";
 import * as THREE from "three";
@@ -112,13 +111,4 @@ test("trasformazioni rigide dei pezzi: come three.js, 24 rotazioni a 90°", () =
     assert.ok(Math.abs(Math.abs(mq.x * wq.x + mq.y * wq.y + mq.z * wq.z + mq.w * wq.w) - 1) < 1e-9, "rotazione composta diversa");
     group.remove(child);
   }
-});
-
-test("triangoli delle forme: quelli delle geometrie del renderer", () => {
-  const kit = createKit();
-  for (const shape of Object.keys(SHAPE_TRIANGLES) as KitShape[]) {
-    const g = kit.geometries[shape];
-    assert.equal((g.index?.count ?? g.getAttribute("position").count) / 3, SHAPE_TRIANGLES[shape], shape);
-  }
-  kit.dispose();
 });
