@@ -77,8 +77,8 @@ export interface Orbit {
   pitch: number;
 }
 
-/** Inclinazione della camera vista dal personaggio (gradi): da poco sotto l'orizzonte a quasi la verticale. */
-export const ORBIT_PITCH = Object.freeze({ min: -15, max: 75 });
+/** Inclinazione della camera vista dal personaggio (gradi): appena sotto l'orizzonte (la camera resta sopra la passerella) e fino a quasi la verticale. */
+export const ORBIT_PITCH = Object.freeze({ min: -3, max: 75 });
 /** Centro della rotazione: il personaggio, all'altezza del petto. */
 export const ORBIT_PIVOT: V3 = [0, 1.2, 0];
 
@@ -112,6 +112,17 @@ export function applyOrbit(pose: CameraPose, orbit: Orbit): CameraPose {
   const k = 1 - Math.min(1, Math.abs(elevation - base) / 45);
   const target: V3 = [px + k * (tx * Math.cos(turn) + tz * Math.sin(turn)), py + k * (pose.target[1] - py), pz + k * (-tx * Math.sin(turn) + tz * Math.cos(turn))];
   return { ...pose, target, position: [px + r * Math.sin(yaw) * Math.cos(pitch), py + r * Math.sin(pitch), pz + r * Math.cos(yaw) * Math.cos(pitch)] };
+}
+
+/**
+ * Posa nella stanza in pendenza (`tan`: pendenza della striscia): camera e punto guardato si alzano o si
+ * abbassano come il percorso sotto di loro, così la camera alle spalle resta sopra la passerella anche in
+ * discesa, dove altrimenti la passerella che sale verso di lei coprirebbe il personaggio.
+ */
+export function slopePose(pose: CameraPose, tan: number): CameraPose {
+  if (tan === 0) return pose;
+  const lift = (p: V3): V3 => [p[0], p[1] + p[0] * tan, p[2]];
+  return { ...pose, position: lift(pose.position), target: lift(pose.target) };
 }
 
 /** Orbita limitata: l'inclinazione complessiva vista dal personaggio resta entro `ORBIT_PITCH`; l'angolo fra −180 e 180. */

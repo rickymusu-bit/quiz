@@ -4,11 +4,11 @@ import { test } from "node:test";
 import { applyAction, type Game, type GameEvent, type GameState } from "../src/logic/index.ts";
 import { BAFOMETTO_LINES } from "../src/bafometto.ts";
 import { buildCityLayout } from "../src/layout/layout.ts";
-import { applyOrbit, BEHIND, clampOrbit, maxDistance, MIN_SCREEN_FRACTION, ORBIT_PITCH, ORBIT_PIVOT, poseFor, RUNNER_HEIGHT } from "../src/run/camera.ts";
+import { applyOrbit, BEHIND, clampOrbit, maxDistance, MIN_SCREEN_FRACTION, ORBIT_PITCH, ORBIT_PIVOT, poseFor, RUNNER_HEIGHT, slopePose } from "../src/run/camera.ts";
 import { junctionRoomOf, roomOf, slopeOf, type Room } from "../src/run/rooms.ts";
 import { RUN_TIMING, RunDirector, type RunFrame } from "../src/run/runDirector.ts";
 import { STRIDE } from "../src/run/runScene.ts";
-import { buildRoom, STRIP } from "../src/run/strip.ts";
+import { buildRoom, roomAngle, STRIP } from "../src/run/strip.ts";
 
 import { autoAction, newGame } from "./helpers.ts";
 
@@ -98,6 +98,15 @@ test("inquadratura: dietro al giocatore in tutte le stanze, personaggio visibile
       const orbits = [{ yaw: 0, pitch: 0 }, ...[45, 90, 135, 180, 225, 270, 315].map((yaw) => ({ yaw, pitch: 0 })), clampOrbit({ yaw: 30, pitch: 90 }, poseFor(r.shot)), clampOrbit({ yaw: -60, pitch: -90 }, poseFor(r.shot))];
       for (const [question, orbit] of (r.kind === "bivio" ? [false] : [false, true]).flatMap((q) => orbits.map((o) => [q, o] as const))) {
         const p = applyOrbit(poseFor(r.shot, { question }), orbit);
+        // In pendenza la linea di vista dalla camera al petto del personaggio resta sopra la passerella (piano a x·tan).
+        const tan = Math.tan(roomAngle(r));
+        const sloped = slopePose(p, tan);
+        for (let k = 0; k <= 20; k++) {
+          const u = k / 20;
+          const x = sloped.position[0] * (1 - u),
+            y = sloped.position[1] * (1 - u) + 1.2 * u;
+          assert.ok(y - x * tan > 0.3 || u > 0.97, `${r.kind}/${r.slope}: la passerella copre il personaggio (${(y - x * tan).toFixed(2)} a ${(100 * u).toFixed(0)}%)`);
+        }
         const camera = new THREE.PerspectiveCamera(p.fov, 16 / 9, 0.3, 400);
         camera.position.set(...p.position);
         camera.lookAt(...p.target);
