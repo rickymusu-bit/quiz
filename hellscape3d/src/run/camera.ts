@@ -42,7 +42,7 @@ export const MIN_SCREEN_FRACTION = 0.05;
 export const QUESTION_ZOOM = 0.8;
 
 /** Inquadratura di tutte le stanze: dietro al giocatore, verso dove corre (e verso le porte del bivio). */
-export const BEHIND: RoomShot = Object.freeze({ yaw: -80, pitch: 14, distance: 11, fov: 55, lookAhead: 4 });
+export const BEHIND: RoomShot = Object.freeze({ yaw: -87, pitch: 3, distance: 11, fov: 62, lookAhead: 4 });
 
 /** Distanza massima perché il corridore occupi almeno MIN_SCREEN_FRACTION dell'altezza dell'immagine. */
 export function maxDistance(fov: number): number {

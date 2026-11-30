@@ -19,6 +19,7 @@
 import { Builder, CONCRETE, DISTRICT_TINT, KIT, shade, type Primitive } from "../kit/kit.ts";
 import { rngFromSeed, type Rng } from "../logic/rng.ts";
 import type { Vec3 } from "../layout/types.ts";
+import { ARCADES, arcadeRoom, type ArcadeLayout } from "./arcades.ts";
 import type { Room } from "./rooms.ts";
 
 export const STRIP = Object.freeze({
@@ -40,6 +41,10 @@ export interface RoomBuild {
   /** Primitive della striscia periodica (stanze ripetute) o della stanza intera (con parete di fondo). */
   primitives: Primitive[];
   periodic: boolean;
+  /** Periodo della striscia (stanze ripetute): `STRIP.period`, o un suo multiplo nelle stanze più varie. */
+  period: number;
+  /** Disposizione della stanza delle arcate (ponte), per i test e le verifiche. */
+  arcades?: ArcadeLayout;
   /** Inclinazione della striscia: positiva in salita. */
   angle: number;
   /** Centri delle porte nella parete di fondo (bivio: una per ramo; uscita: una). */
@@ -140,20 +145,25 @@ export function buildRoom(seed: string, room: Room): RoomBuild {
     deckPillars(b, x0, 0);
     megaWall(b, x0, STRIP.wall + 8, -9 * room.size, 80 * room.size, room.size, rng);
     const doors = endWall(b, room.kind === "uscita" ? 1 : room.doors, room.kind === "uscita", room.size);
-    return { room, primitives: b.primitives, periodic: false, angle: 0, doors };
+    return { room, primitives: b.primitives, periodic: false, angle: 0, doors, period: P };
   }
-  walkway(b, 0, P, tint, rng);
-  deckPillars(b, 0, P);
-  if (room.kind === "partenza") startArches(b, 0, P);
+  // Stanze descritte (docs/HELLSCAPE_STANZE.md): il ponte corre in cima a un acquedotto, fra pareti di arcate.
+  // Le altre stanze ripetute sono vuote, in attesa delle descrizioni.
+  const arcades = room.kind === "ponte";
+  const period = arcades ? ARCADES.period : P;
+  walkway(b, 0, period, tint, rng);
+  const plan = arcades ? arcadeRoom(b, rng, period, -STRIP.deckThickness, STRIP.deckWidth * 0.92) : undefined;
+  if (!arcades) deckPillars(b, 0, period);
+  if (room.kind === "partenza") startArches(b, 0, period);
   const angle = roomAngle(room);
   // Pendenza: la striscia si inclina restando periodica; le strutture verticali restano verticali.
   const tan = Math.tan(angle);
-  // Seguono la pendenza i pezzi orizzontali lunghi lungo X del percorso: passerella e corrimano.
-  const follows = (p: Primitive): boolean => p.shape === "box" && ((p.ref.kind === "walkway" && p.scale.x > 1) || (p.scale.x >= STRIP.module * 2 && p.scale.y < 4));
+  // Seguono la pendenza i pezzi orizzontali lunghi lungo X: passerella, corrimano, fasce degli acquedotti.
+  const follows = (p: Primitive): boolean => p.shape === "box" && ((p.ref.kind === "walkway" && p.scale.x > 1) || (p.scale.x >= STRIP.module * 2 && p.scale.y < 4 && p.scale.x > p.scale.z));
   const path = b.primitives.map((p) => {
-    const x = ((p.position.x % P) + P) % P;
+    const x = ((p.position.x % period) + period) % period;
     const position = { ...p.position, x, y: p.position.y + x * tan };
     return follows(p) ? { ...p, position, rotation: { ...p.rotation, z: p.rotation.z + angle }, scale: { ...p.scale, x: p.scale.x / Math.cos(angle) } } : { ...p, position };
   });
-  return { room, primitives: path, periodic: true, angle, doors: [] };
+  return { room, primitives: path, periodic: true, angle, doors: [], period, ...(plan ? { arcades: plan } : {}) };
 }

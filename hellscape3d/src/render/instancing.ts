@@ -66,9 +66,9 @@ export function kitMeshes(primitives: readonly Primitive[], kit: KitMeshes): THR
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(p);
   }
   return [...groups].map(([key, group]) => {
-    // Dalle più vicine alla camera (che sta dal lato +Z) alle più lontane: il test di
-    // profondità evita di ombreggiare di nuovo i pixel già coperti.
-    group.sort((a, b) => b.position.z - a.position.z);
+    // Dalle più vicine alla camera, che sta alle spalle del corridore e guarda verso +X, alle più lontane:
+    // il test di profondità evita di ombreggiare di nuovo i pixel già coperti.
+    group.sort((a, b) => a.position.x - b.position.x);
     const [shape, material] = key.split("|") as [Primitive["shape"], Primitive["material"]];
     return instancedMesh(group, kit.geometries[shape], kit.materials[material], material === "concrete");
   });

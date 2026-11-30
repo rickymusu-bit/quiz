@@ -150,7 +150,7 @@ export class RunView implements GameView {
     const room = this.room();
     return {
       view: "corsa",
-      room: { key: room.key, kind: room.kind, slope: room.slope, size: room.size, cellId: room.cellId },
+      room: { key: room.key, kind: room.kind, slope: room.slope, size: room.size, cellId: room.cellId, period: this.buildFor(room).period },
       runners: [...this.frame.runners],
       distance: this.frame.distance,
       approach: this.frame.approach,

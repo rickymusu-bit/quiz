@@ -1,6 +1,6 @@
 # Hellscape: stanze e camera
 
-Versione 1.0.0, 30 novembre 2026.
+Versione 1.1.0, 30 novembre 2026.
 
 Fonte: indicazioni dell'autore nella conversazione del 30 novembre 2026, con le risposte alle domande di chiarimento. Questo documento le raccoglie come specifica di progetto. Per stanze e camera prevale sulle parti in conflitto della [specifica delle città procedurali 3D](HELLSCAPE_PROCEDURAL_3D_CITIES.md) (inquadratura scelta per tipo di stanza, composizione delle stanze); per il resto quella specifica resta valida.
 
@@ -19,6 +19,8 @@ Niente generazione totalmente casuale. Ogni stanza è caratterizzata da un parti
 - Le pareti si perdono nella foschia in larghezza, in alto e verso il basso.
 
 Tipo di stanza: ponte (si corre in cima a un acquedotto sul vuoto). Proposta dell'implementazione, modificabile.
+
+Scelte dell'implementazione (`hellscape3d/src/run/arcades.ts`), da confermare: quattro pareti per tratto ripetuto, archi alternativamente larghi e stretti, imposta del fornice sul percorso fra 4 e 10 unità sopra il piano di calpestio perché la camera alle spalle inquadri le pareti in arrivo.
 
 ### Altre stanze
 
@@ -39,3 +41,4 @@ Scelte dell'implementazione, da confermare:
 ## Registro delle variazioni
 
 - 1.0.0 (30 novembre 2026): prima versione. Regola generale, stanza delle arcate, stanze segnaposto, camera alle spalle e girevole.
+- 1.1.0 (30 novembre 2026): scelte dell'implementazione della stanza delle arcate.

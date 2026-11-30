@@ -46,7 +46,8 @@ interface Runner {
 export class RunScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 400);
+  /** Oltre la fine della nebbia (230) tutto ha già il colore dello sfondo: il piano lontano risparmia il resto. */
+  readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 240);
   private readonly world = new THREE.Group();
   private readonly runners = new Map<string, Runner>();
   private build: RoomBuild | null = null;
@@ -74,10 +75,12 @@ export class RunScene {
       child.traverse((o) => o instanceof THREE.InstancedMesh && o.dispose());
     }
     const kit = this.kit;
-    const copies = build.periodic ? COPIES : [0];
+    // Copie della striscia quante ne servono a coprire la vista fino alla nebbia (le strisce lunghe ne vogliono meno).
+    const reach = Math.ceil((COPIES.at(-1)! * STRIP.period) / build.period);
+    const copies = build.periodic ? COPIES.filter((k) => k >= -reach && k <= reach) : [0];
     for (const k of copies) {
       const copy = new THREE.Group();
-      copy.position.set(k * STRIP.period, k * STRIP.period * Math.tan(build.angle), 0);
+      copy.position.set(k * build.period, k * build.period * Math.tan(build.angle), 0);
       for (const mesh of kitMeshes(build.primitives, kit)) copy.add(mesh);
       this.world.add(copy);
     }
@@ -142,7 +145,7 @@ export class RunScene {
   apply(frame: Pick<RunFrame, "distance" | "approach" | "advance" | "door" | "running">): void {
     const build = this.build!;
     const tan = Math.tan(build.angle);
-    const offset = ((frame.distance % STRIP.period) + STRIP.period) % STRIP.period;
+    const offset = ((frame.distance % build.period) + build.period) % build.period;
     if (build.periodic) this.world.position.set(-offset, -offset * tan, 0);
     else this.world.position.set(frame.approach * APPROACH, 0, 0);
     for (const runner of this.runners.values()) {
