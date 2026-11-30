@@ -9,6 +9,8 @@ import { junctionRoomOf, roomOf, slopeOf, type Room } from "../src/run/rooms.ts"
 import { RUN_TIMING, RunDirector, type RunFrame } from "../src/run/runDirector.ts";
 import { STRIDE } from "../src/run/runScene.ts";
 import { buildRoom, roomAngle, STRIP } from "../src/run/strip.ts";
+import { ARCADES } from "../src/run/arcades.ts";
+import { primitiveBounds } from "../src/kit/bounds.ts";
 
 import { autoAction, newGame } from "./helpers.ts";
 
@@ -56,14 +58,16 @@ test("geometria delle stanze: periodica per le ripetute, con porte per bivio e u
       continue;
     }
     assert.ok(build.periodic);
+    // Periodo: quello comune, o un suo multiplo nella stanza delle arcate (il passo del corridore lo divide comunque).
+    assert.equal(build.period, room.kind === "ponte" ? ARCADES.period : STRIP.period);
+    assert.ok(Number.isInteger(build.period / STRIP.period));
     // Ogni primitiva nel periodo.
-    for (const p of build.primitives) assert.ok(p.position.x >= 0 && p.position.x < STRIP.period, "centro fuori dal periodo");
-    // In attesa delle descrizioni delle stanze (conversazione del 30 novembre), le stanze ripetute sono vuote:
-    // solo percorso, piloni e, nella partenza, gli archi.
-    assert.ok(build.primitives.every((p) => p.ref.kind === "walkway" || p.ref.kind === "pillar" || (room.kind === "partenza" && p.ref.key === "archi")), `${room.kind}: stanza non vuota`);
+    for (const p of build.primitives) assert.ok(p.position.x >= 0 && p.position.x < build.period, "centro fuori dal periodo");
+    // Le stanze non ancora descritte (docs/HELLSCAPE_STANZE.md) sono vuote: solo percorso, piloni e, nella partenza, gli archi.
+    if (room.kind !== "ponte") assert.ok(build.primitives.every((p) => p.ref.kind === "walkway" || p.ref.kind === "pillar" || (room.kind === "partenza" && p.ref.key === "archi")), `${room.kind}: stanza non vuota`);
     // Passerella continua, inclinata come la stanza.
     const deck = build.primitives.filter((p) => p.ref.kind === "walkway" && p.material === "concrete");
-    assert.equal(deck.length, STRIP.period / STRIP.module);
+    assert.equal(deck.length, build.period / STRIP.module);
     for (const p of deck) assert.ok(Math.abs(p.rotation.z - build.angle) < 1e-12);
     assert.equal(Math.sign(build.angle), room.slope === "salita" ? 1 : room.slope === "discesa" ? -1 : 0);
   }
@@ -75,6 +79,53 @@ test("geometria delle stanze: periodica per le ripetute, con porte per bivio e u
     assert.equal(new Set(build.doors.map((d) => d.z)).size, build.doors.length, "porte sovrapposte");
   }
   assert.ok(Number.isInteger(STRIP.period / STRIDE), "il passo divide il periodo");
+});
+
+test("stanza delle arcate: pareti trasversali da attraversare, diverse fra loro, acquedotti paralleli più alti o più bassi, passaggio libero", () => {
+  let rooms = 0;
+  for (const seed of ["arcate-1", "arcate-2", "arcate-3"]) {
+    const { game, layout } = city(seed);
+    for (const cell of Object.values(game.map.cells)) {
+      const room = roomOf(game.map, layout, cell.id);
+      if (room.kind !== "ponte") continue;
+      rooms++;
+      const build = buildRoom(game.map.seed, room);
+      const plan = build.arcades!;
+      assert.equal(plan.walls.length, ARCADES.walls);
+      const xs = plan.walls.map((w) => w.x).sort((a, b) => a - b);
+      xs.forEach((x, i) => {
+        const gap = ((xs[(i + 1) % xs.length]! - x + ARCADES.period) % ARCADES.period) || ARCADES.period;
+        assert.ok(gap >= ARCADES.minSpacing - 1e-9, `pareti a ${gap.toFixed(1)} unità`);
+      });
+      plan.walls.forEach((w, i) => {
+        // Fornice sul percorso: l'imposta lascia passare giocatore e camera, la chiave resta nell'inquadratura.
+        assert.ok(w.spring >= ARCADES.spring[0] && w.spring <= ARCADES.spring[1]);
+        assert.ok(w.span - w.pier > 2 * 6, "fornice troppo stretto per la camera girata di lato");
+        // Ogni parete diversa dalla precedente: larga dopo stretta e viceversa.
+        const prev = plan.walls[(i + plan.walls.length - 1) % plan.walls.length]!;
+        assert.ok(Math.abs(w.span - prev.span) >= ARCADES.wideSpan[0] - ARCADES.narrowSpan[1] - 1e-9, "due pareti di seguito con archi uguali");
+      });
+      // Acquedotti paralleli su entrambi i lati, ognuno più alto o più basso di quello del giocatore.
+      for (const side of [-1, 1]) assert.ok(plan.lateral.filter((l) => Math.sign(l.z) === side).length >= ARCADES.lateral[0]);
+      assert.ok(plan.lateral.every((l) => Math.abs(l.deck) >= ARCADES.higher[0] && Math.abs(l.z) > 10));
+      // Pareti fino a perdersi ai lati, e passaggio libero lungo il percorso (giocatore e camera alle spalle).
+      const tan = Math.tan(build.angle);
+      let reach = 0;
+      for (const p of build.primitives) {
+        if (p.ref.kind === "walkway") continue;
+        // L'acquedotto del giocatore, sotto la passerella, ha fasce lunghe inclinate come la pendenza: il loro ingombro
+        // allineato agli assi coprirebbe tutto il dislivello. Si controlla nelle stanze in piano, dove è esatto.
+        if (p.ref.key === "acquedotto" && tan !== 0) continue;
+        const b = primitiveBounds(p);
+        if (p.ref.key.startsWith("parete-arcate")) reach = Math.max(reach, b.max.z);
+        const floor = b.min.x * tan; // quota del piano di calpestio sotto la primitiva (le pendenze sono lievi)
+        const blocks = b.min.z < 3 && b.max.z > -3 && b.max.y > Math.min(floor, b.max.x * tan) + 0.05 && b.min.y < Math.max(floor, b.max.x * tan) + 4;
+        assert.ok(!blocks, `${room.kind}/${room.slope}: ${p.ref.key} sul percorso (y ${b.min.y.toFixed(1)}…${b.max.y.toFixed(1)}, z ${b.min.z.toFixed(1)}…${b.max.z.toFixed(1)})`);
+      }
+      assert.ok(reach >= 150, "pareti troppo corte ai lati");
+    }
+  }
+  assert.ok(rooms > 10, `solo ${rooms} ponti`);
 });
 
 test("inquadratura: dietro al giocatore in tutte le stanze, personaggio visibile anche girando la camera", () => {

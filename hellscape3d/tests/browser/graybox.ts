@@ -23,7 +23,6 @@ import { build, preview } from "vite";
 import { buildCityLayout } from "../../src/layout/layout.ts";
 import { roomOf } from "../../src/run/rooms.ts";
 import { RUN_SPEED } from "../../src/run/runDirector.ts";
-import { STRIP } from "../../src/run/strip.ts";
 import { newGame } from "../helpers.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -634,7 +633,7 @@ try {
     try {
       type RunDebug = DebugInfo & {
         view: string;
-        room: { key: string; kind: string; slope: string; cellId: string };
+        room: { key: string; kind: string; slope: string; cellId: string; period: number };
         runners: string[];
         running: boolean;
         approach: number;
@@ -670,9 +669,10 @@ try {
       };
       // Stanze di esempio (anteprime), ciclo senza giunture: dopo un periodo l'immagine è identica, a metà è diversa.
       // Dipende dalle proporzioni dello schermo (quanta striscia è in vista): entrambe le viewport.
-      const period = STRIP.period / RUN_SPEED.normal;
       for (const [kind, query] of kinds) {
         const d = await open(`${query}&intro=off&t=1.3`);
+        // Periodo della stanza in secondi di corsa (la stanza delle arcate ha una striscia più lunga).
+        const period = d.room.period / RUN_SPEED.normal;
         assert.equal(`${d.room.kind}/${d.room.slope}`, kind, "stanza dell'anteprima diversa da quella generata in Node");
         const a = await canvasPng();
         assert.ok((await luminanceSpread(a)) > 8, `${kind}: scena apparentemente vuota`);
