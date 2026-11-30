@@ -638,6 +638,7 @@ try {
         runners: string[];
         running: boolean;
         approach: number;
+        rooms: { prefetched: number; synchronous: number; pending: string[] };
       };
       const runInfo = (): Promise<RunDebug> => page.evaluate(() => (window as unknown as { __hellscape3d: RunDebug }).__hellscape3d);
       const canvasPng = async (): Promise<Buffer> =>
@@ -687,9 +688,14 @@ try {
       await page.keyboard.press("KeyF");
       let forks = 0;
       for (let action = 0; action < 40 && d.phase !== "ended"; action++) {
+        // Stanze composte in anticipo nel worker (run/roomBuilds.ts): a richiesta esaurita, la corsa e il turno
+        // successivo non ne compongono nessuna sul thread principale.
+        await page.waitForFunction(() => (window as unknown as { __hellscape3d: RunDebug }).__hellscape3d.rooms.pending.length === 0, null, { timeout: 20_000 });
+        const synchronous = (await runInfo()).rooms.synchronous;
         await page.keyboard.press("KeyA");
         await page.waitForFunction(() => (window as unknown as { __hellscape3d: { busy: boolean } }).__hellscape3d.busy === false, null, { timeout: 20_000 });
         d = await runInfo();
+        assert.equal(d.rooms.synchronous, synchronous, `stanza composta sul thread principale (azione ${action + 1})`);
         if (d.phase === "ended") break;
         const active = d.playerCells[d.stateActivePlayerId]!;
         if (d.phase === "fork") {
@@ -707,12 +713,14 @@ try {
         assertRadar(d);
       }
       assert.ok(forks > 0, "nessun bivio nella partita di prova");
+      assert.ok(d.rooms.prefetched > 5, `solo ${d.rooms.prefetched} stanze composte in anticipo`);
+      const { prefetched, synchronous: onTheSpot } = d.rooms;
       // Movimento ridotto: la stanza resta ferma.
       await open("seed=graybox-1&intro=off&motion=reduced");
       const still = await canvasPng();
       await page.waitForTimeout(700);
       assert.ok(still.equals(await canvasPng()), "con il movimento ridotto la stanza si muove");
-      console.log(`ok   ${device.name} · scena di corsa: ${kinds.size} tipi di stanza senza giunture, partita con ${forks} bivi, movimento ridotto`);
+      console.log(`ok   ${device.name} · scena di corsa: ${kinds.size} tipi di stanza senza giunture, partita con ${forks} bivi e ${prefetched} stanze composte in anticipo (${onTheSpot} sul posto), movimento ridotto`);
     } catch (error) {
       failures++;
       console.log(`FAIL ${device.name} · scena di corsa: ${(error as Error).message}`);

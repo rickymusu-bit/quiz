@@ -11,7 +11,8 @@ import { poseFor, PRESETS, type PresetKind } from "../run/camera.ts";
 import { junctionRoomOf, roomOf, type Room } from "../run/rooms.ts";
 import { RUN_SPEED, RunDirector, type RunFrame } from "../run/runDirector.ts";
 import { RunScene } from "../run/runScene.ts";
-import { buildRoom, type RoomBuild } from "../run/strip.ts";
+import { RoomBuilds, upcomingRooms, type RoomWorker } from "../run/roomBuilds.ts";
+import type { RoomBuild } from "../run/strip.ts";
 import type { GameView } from "./view.ts";
 
 export interface RunViewOptions {
@@ -30,7 +31,7 @@ export class RunView implements GameView {
   private readonly options: RunViewOptions;
   private readonly scene: RunScene;
   private readonly director: RunDirector;
-  private readonly builds = new Map<string, RoomBuild>();
+  private readonly builds: RoomBuilds;
   private frame: RunFrame;
   private readonly canvas: HTMLCanvasElement;
   private builtSize = "";
@@ -45,6 +46,15 @@ export class RunView implements GameView {
     this.scene = new RunScene(canvas);
     this.director = new RunDirector(map, layout, state, options.shot ? { reducedMotion: options.reducedMotion, shot: options.shot } : { reducedMotion: options.reducedMotion });
     this.frame = this.director.getFrame();
+    // Stanze composte in anticipo in un worker (run/roomBuilds.ts); senza worker, quando servono.
+    let worker: RoomWorker | null = null;
+    try {
+      worker = typeof Worker === "undefined" ? null : (new Worker(new URL("../run/roomWorker.ts", import.meta.url), { type: "module" }) as unknown as RoomWorker);
+    } catch {
+      worker = null;
+    }
+    this.builds = new RoomBuilds(map.seed, worker);
+    this.builds.prefetch(upcomingRooms(map, layout, state));
     const preview = options.preview;
     this.previewRoom = !preview ? null : preview.startsWith("bivio:") && map.options[preview.slice(6)] ? junctionRoomOf(map, preview.slice(6)) : map.cells[preview] ? roomOf(map, layout, preview) : null;
   }
@@ -70,6 +80,7 @@ export class RunView implements GameView {
 
   enqueue(events: readonly GameEvent[], stateAfter: GameState): void {
     this.director.enqueue(events, stateAfter);
+    this.builds.prefetch(upcomingRooms(this.map, this.layout, stateAfter));
   }
   update(seconds: number): void {
     this.director.setQuestionOpen(this.questionOpen);
@@ -94,9 +105,7 @@ export class RunView implements GameView {
   }
 
   private buildFor(room: Room): RoomBuild {
-    let build = this.builds.get(room.key);
-    if (!build) this.builds.set(room.key, (build = buildRoom(this.map.seed, room)));
-    return build;
+    return this.builds.get(room);
   }
 
   forkAnchor(cellId: string, to: string): { x: number; y: number } | null {
@@ -142,6 +151,7 @@ export class RunView implements GameView {
       running: this.frame.running,
       presentedCells: { ...this.frame.cells },
       pawns: this.pawns,
+      rooms: { ...this.builds.counts, pending: this.builds.pending() },
     };
   }
 }
