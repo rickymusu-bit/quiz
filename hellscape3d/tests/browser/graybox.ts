@@ -639,6 +639,9 @@ try {
         running: boolean;
         approach: number;
         rooms: { prefetched: number; synchronous: number; pending: string[] };
+        orbit: { yaw: number; pitch: number };
+        camera: { position: [number, number, number]; target: [number, number, number] };
+        runnerScreen: { x: number; y: number } | null;
       };
       const runInfo = (): Promise<RunDebug> => page.evaluate(() => (window as unknown as { __hellscape3d: RunDebug }).__hellscape3d);
       const canvasPng = async (): Promise<Buffer> =>
@@ -681,6 +684,46 @@ try {
         await open(`${query}&intro=off&t=${1.3 + period / 2}`);
         assert.ok(!a.equals(await canvasPng()), `${kind}: la stanza non scorre`);
       }
+      // Camera: di default alle spalle del giocatore; con le frecce e trascinando sulla scena gira attorno a lui,
+      // che resta inquadrato.
+      {
+        let c = await open("seed=graybox-1&intro=off");
+        assert.ok(c.camera.position[0] < c.camera.target[0] - 5, "camera non alle spalle del giocatore");
+        assert.deepEqual(c.orbit, { yaw: 0, pitch: 0 });
+        const inView = (r: RunDebug): boolean => r.runnerScreen !== null && r.runnerScreen.x > 0 && r.runnerScreen.x < device.viewport.width && r.runnerScreen.y > 0 && r.runnerScreen.y < device.viewport.height;
+        assert.ok(inView(c), "giocatore fuori dall'inquadratura");
+        // Con la domanda aperta il giocatore resta sopra il pannello, anche nello schermo basso.
+        await page.waitForFunction(() => {
+          const d = (window as unknown as { __hellscape3d: RunDebug & { inset: number } }).__hellscape3d;
+          return d.panel === "question" && d.panelTop !== null && Math.abs(window.innerHeight - d.panelTop - d.inset) < 1;
+        }, null, { timeout: 10_000 });
+        await page.waitForTimeout(800);
+        c = await runInfo();
+        assert.ok(c.runnerScreen !== null && c.runnerScreen.y < c.panelTop!, `giocatore sotto il pannello (${c.runnerScreen?.y.toFixed(0)} ≥ ${c.panelTop})`);
+        await page.screenshot({ path: join(artifacts, `corsa-camera-domanda-${device.name}.png`) });
+        await page.keyboard.down("ArrowLeft");
+        await page.waitForFunction(() => (window as unknown as { __hellscape3d: RunDebug }).__hellscape3d.orbit.yaw > 40, null, { timeout: 10_000 });
+        await page.keyboard.up("ArrowLeft");
+        await page.keyboard.down("ArrowUp");
+        await page.waitForFunction(() => (window as unknown as { __hellscape3d: RunDebug }).__hellscape3d.orbit.pitch > 15, null, { timeout: 10_000 });
+        await page.keyboard.up("ArrowUp");
+        await page.waitForTimeout(100);
+        c = await runInfo();
+        assert.ok(c.camera.position[2] > 3, "con la freccia a sinistra la camera non gira");
+        assert.ok(inView(c), "giocatore fuori dall'inquadratura dopo le frecce");
+        // Trascinamento verso sinistra: la scena segue il dito, lo sguardo gira a destra.
+        const yaw = c.orbit.yaw;
+        const { width, height } = device.viewport;
+        await page.mouse.move(width * 0.5, height * 0.3);
+        await page.mouse.down();
+        await page.mouse.move(width * 0.5 - 300, height * 0.3, { steps: 6 });
+        await page.mouse.up();
+        await page.waitForTimeout(100);
+        c = await runInfo();
+        assert.ok(c.orbit.yaw < yaw - 60, `il trascinamento non gira la camera (${yaw} → ${c.orbit.yaw})`);
+        assert.ok(inView(c), "giocatore fuori dall'inquadratura dopo il trascinamento");
+        await page.screenshot({ path: join(artifacts, `corsa-camera-girata-${device.name}.png`) });
+      }
       // Partita con la regia della corsa: a regia ferma la scena è nella stanza del giocatore di turno.
       // Regia a velocità ×3 (tasto F): si controllano gli stati a regia ferma, non i tempi.
       let d = await open("seed=graybox-1&intro=off&test=1");
@@ -720,7 +763,7 @@ try {
       const still = await canvasPng();
       await page.waitForTimeout(700);
       assert.ok(still.equals(await canvasPng()), "con il movimento ridotto la stanza si muove");
-      console.log(`ok   ${device.name} · scena di corsa: ${kinds.size} tipi di stanza senza giunture, partita con ${forks} bivi e ${prefetched} stanze composte in anticipo (${onTheSpot} sul posto), movimento ridotto`);
+      console.log(`ok   ${device.name} · scena di corsa: ${kinds.size} tipi di stanza senza giunture, camera alle spalle e girevole, partita con ${forks} bivi e ${prefetched} stanze composte in anticipo (${onTheSpot} sul posto), movimento ridotto`);
     } catch (error) {
       failures++;
       console.log(`FAIL ${device.name} · scena di corsa: ${(error as Error).message}`);

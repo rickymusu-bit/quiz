@@ -11,7 +11,7 @@
 import type { CityLayout } from "../layout/types.ts";
 import { rngFromSeed } from "../logic/rng.ts";
 import type { CityMap } from "../logic/types.ts";
-import { generateShot, type RoomShot } from "./camera.ts";
+import { BEHIND, type RoomShot } from "./camera.ts";
 
 export type RoomKind = "corridoio" | "sala" | "ponte" | "pozzo" | "bivio" | "partenza" | "uscita";
 export type Slope = "salita" | "piano" | "discesa";
@@ -64,7 +64,7 @@ export function roomOf(map: CityMap, layout: CityLayout, cellId: string): Room {
     kind = entries.find(([, w]) => (roll -= w) < 0)?.[0] ?? entries[0]![0];
   }
   const size = SIZE[kind] * (0.8 + rng.next() * 0.4);
-  return { key: cellId, cellId, kind, slope: slopeOf(map, layout, cellId), size, district: cell.district, doors: 0, shot: generateShot(kind, size, rng) };
+  return { key: cellId, cellId, kind, slope: slopeOf(map, layout, cellId), size, district: cell.district, doors: 0, shot: { ...BEHIND } };
 }
 
 /** Stanza di passaggio del bivio dopo `cellId`: non è una casella e non vi si termina l'avanzamento. */
@@ -73,5 +73,5 @@ export function junctionRoomOf(map: CityMap, cellId: string): Room {
   if (cell.next.length < 2) throw new Error(`Nessun bivio dopo ${cellId}`);
   const rng = rngFromSeed(map.seed, `bivio:${cellId}`);
   const size = SIZE.bivio * (0.85 + rng.next() * 0.3);
-  return { key: `bivio:${cellId}`, cellId, kind: "bivio", slope: "piano", size, district: cell.district, doors: cell.next.length, shot: generateShot("bivio", 1, rng) };
+  return { key: `bivio:${cellId}`, cellId, kind: "bivio", slope: "piano", size, district: cell.district, doors: cell.next.length, shot: { ...BEHIND } };
 }

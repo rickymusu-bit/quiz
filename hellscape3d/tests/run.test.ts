@@ -4,22 +4,12 @@ import { test } from "node:test";
 import { applyAction, type Game, type GameEvent, type GameState } from "../src/logic/index.ts";
 import { BAFOMETTO_LINES } from "../src/bafometto.ts";
 import { buildCityLayout } from "../src/layout/layout.ts";
-import { maxDistance, MIN_SCREEN_FRACTION, poseFor, RUNNER_HEIGHT } from "../src/run/camera.ts";
+import { applyOrbit, BEHIND, clampOrbit, maxDistance, MIN_SCREEN_FRACTION, ORBIT_PITCH, ORBIT_PIVOT, poseFor, RUNNER_HEIGHT, slopePose } from "../src/run/camera.ts";
 import { junctionRoomOf, roomOf, slopeOf, type Room } from "../src/run/rooms.ts";
 import { RUN_TIMING, RunDirector, type RunFrame } from "../src/run/runDirector.ts";
 import { STRIDE } from "../src/run/runScene.ts";
-import { primitiveBounds, type Bounds } from "../src/kit/bounds.ts";
-import { trianglesOf } from "../src/kit/kit.ts";
-import { ACCESSORY_SHARE, COMPOSITION, isStructure } from "../src/run/composition.ts";
-import { buildRoom, FAR, STRIP } from "../src/run/strip.ts";
-import { eyeOf, project, RoomView, VIEW } from "../src/run/view.ts";
+import { buildRoom, roomAngle, STRIP } from "../src/run/strip.ts";
 
-/**
- * Quota minima dell'inquadratura coperta in ogni stanza ripetuta, e in mediana per tipo (run/view.ts). Il minimo
- * è basso per i ponti di reticoli: si vede attraverso le maglie, e la griglia lo conta come sfondo.
- */
-const MIN_COVERAGE = 0.4,
-  MEDIAN_COVERAGE = 0.7;
 import { autoAction, newGame } from "./helpers.ts";
 
 function city(seed: string) {
@@ -66,9 +56,11 @@ test("geometria delle stanze: periodica per le ripetute, con porte per bivio e u
       continue;
     }
     assert.ok(build.periodic);
-    // Percorso: ogni primitiva nel periodo. I pezzi della megastruttura si riportano nel periodo in blocco, secondo il loro
-    // centro (composition.ts): qualche primitiva può sporgere oltre il bordo, e le copie della striscia la ripetono.
-    for (const p of build.primitives.filter((q) => !q.ref.key.startsWith("pezzo:"))) assert.ok(p.position.x >= 0 && p.position.x < STRIP.period, "centro fuori dal periodo");
+    // Ogni primitiva nel periodo.
+    for (const p of build.primitives) assert.ok(p.position.x >= 0 && p.position.x < STRIP.period, "centro fuori dal periodo");
+    // In attesa delle descrizioni delle stanze (conversazione del 30 novembre), le stanze ripetute sono vuote:
+    // solo percorso, piloni e, nella partenza, gli archi.
+    assert.ok(build.primitives.every((p) => p.ref.kind === "walkway" || p.ref.kind === "pillar" || (room.kind === "partenza" && p.ref.key === "archi")), `${room.kind}: stanza non vuota`);
     // Passerella continua, inclinata come la stanza.
     const deck = build.primitives.filter((p) => p.ref.kind === "walkway" && p.material === "concrete");
     assert.equal(deck.length, STRIP.period / STRIP.module);
@@ -85,7 +77,7 @@ test("geometria delle stanze: periodica per le ripetute, con porte per bivio e u
   assert.ok(Number.isInteger(STRIP.period / STRIDE), "il passo divide il periodo");
 });
 
-test("inquadratura scelta con la stanza: deterministica, per tipo, dal lato del percorso, personaggio visibile", () => {
+test("inquadratura: dietro al giocatore in tutte le stanze, personaggio visibile anche girando la camera", () => {
   const byKind = new Map<string, Room[]>();
   for (const seed of ["inquadrature-1", "inquadrature-2", "inquadrature-3", "inquadrature-4"]) {
     const { game, layout } = city(seed);
@@ -98,12 +90,23 @@ test("inquadratura scelta con la stanza: deterministica, per tipo, dal lato del 
       const fraction = RUNNER_HEIGHT / (2 * d * Math.tan(((r.shot.fov / 2) * Math.PI) / 180));
       assert.ok(fraction >= MIN_SCREEN_FRACTION - 1e-9, `${r.kind}: personaggio al ${(100 * fraction).toFixed(1)}%`);
       assert.ok(d <= maxDistance(r.shot.fov) + 1e-9);
-      // Lato fisso: la camera resta dal lato +Z del percorso.
-      assert.ok(pose.position[2] >= 0, `${r.kind}: camera dall'altra parte del percorso`);
-      // Il personaggio, dai piedi alla testa, sta dentro l'inquadratura e lontano dalla camera, anche con la domanda aperta.
-      // Nella stanza del bivio non ci sono domande: ci si passa solo durante l'avanzamento.
-      for (const question of r.kind === "bivio" ? [false] : [false, true]) {
-        const p = poseFor(r.shot, { question });
+      // Dietro al giocatore, che corre verso +X, e appena di lato.
+      assert.ok(pose.position[0] < pose.target[0] - 0.9 * Math.hypot(pose.position[0] - pose.target[0], pose.position[2] - pose.target[2]), `${r.kind}: camera non alle spalle`);
+      assert.deepEqual(r.shot, BEHIND);
+      // Il personaggio, dai piedi alla testa, sta dentro l'inquadratura e lontano dalla camera, anche con la domanda aperta
+      // e comunque il giocatore giri la camera. Nella stanza del bivio non ci sono domande: ci si passa solo durante l'avanzamento.
+      const orbits = [{ yaw: 0, pitch: 0 }, ...[45, 90, 135, 180, 225, 270, 315].map((yaw) => ({ yaw, pitch: 0 })), clampOrbit({ yaw: 30, pitch: 90 }, poseFor(r.shot)), clampOrbit({ yaw: -60, pitch: -90 }, poseFor(r.shot))];
+      for (const [question, orbit] of (r.kind === "bivio" ? [false] : [false, true]).flatMap((q) => orbits.map((o) => [q, o] as const))) {
+        const p = applyOrbit(poseFor(r.shot, { question }), orbit);
+        // In pendenza la linea di vista dalla camera al petto del personaggio resta sopra la passerella (piano a x·tan).
+        const tan = Math.tan(roomAngle(r));
+        const sloped = slopePose(p, tan);
+        for (let k = 0; k <= 20; k++) {
+          const u = k / 20;
+          const x = sloped.position[0] * (1 - u),
+            y = sloped.position[1] * (1 - u) + 1.2 * u;
+          assert.ok(y - x * tan > 0.3 || u > 0.97, `${r.kind}/${r.slope}: la passerella copre il personaggio (${(y - x * tan).toFixed(2)} a ${(100 * u).toFixed(0)}%)`);
+        }
         const camera = new THREE.PerspectiveCamera(p.fov, 16 / 9, 0.3, 400);
         camera.position.set(...p.position);
         camera.lookAt(...p.target);
@@ -113,8 +116,8 @@ test("inquadratura scelta con la stanza: deterministica, per tipo, dal lato del 
           assert.ok(Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 && v.z < 1, `${r.kind}: personaggio fuori dall'inquadratura (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
         }
         assert.ok(Math.hypot(...p.position.map((c, i) => c - [0, 1, 0][i]!)) > 5, `${r.kind}: camera addosso al personaggio`);
-        // Bivio: le porte, con i loro numeri, restano nell'inquadratura.
-        if (r.kind === "bivio") {
+        // Bivio: le porte, con i loro numeri, restano nell'inquadratura (con la camera di default).
+        if (r.kind === "bivio" && orbit.yaw === 0 && orbit.pitch === 0) {
           for (const door of buildRoom("inquadrature", r).doors) {
             const v = new THREE.Vector3(door.x, 3.8, door.z).project(camera);
             assert.ok(Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 && v.z < 1, `bivio: porta fuori dall'inquadratura (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
@@ -126,13 +129,31 @@ test("inquadratura scelta con la stanza: deterministica, per tipo, dal lato del 
       assert.ok(Math.hypot(near.position[0] - near.target[0], near.position[1] - near.target[1], near.position[2] - near.target[2]) < d);
     }
   }
-  // Bivio sempre alle spalle, verso le porte; nelle altre stanze di lato o di tre quarti.
-  for (const r of byKind.get("bivio")!) assert.ok(r.shot.yaw < -60 && r.shot.lookAhead > 3);
-  for (const [kind, rooms] of byKind) if (kind !== "bivio") assert.ok(rooms.every((r) => r.shot.yaw >= 0 && r.shot.yaw <= 45), kind);
-  // L'inquadratura dipende dalla stanza, non dalla pendenza: stanze dello stesso tipo variano.
-  const corridors = byKind.get("corridoio") ?? [];
-  assert.ok(new Set(corridors.map((r) => r.shot.yaw.toFixed(2))).size > 1, "nessuna variazione fra stanze dello stesso tipo");
+  assert.ok(byKind.size >= 6);
   assert.equal(MIN_SCREEN_FRACTION, 0.05);
+});
+
+test("orbita della camera: attorno al personaggio alla stessa distanza, giro completo, inclinazione entro i limiti", () => {
+  const pose = poseFor(BEHIND);
+  const [px, py, pz] = ORBIT_PIVOT;
+  const d = (p: typeof pose) => Math.hypot(p.position[0] - px, p.position[1] - py, p.position[2] - pz);
+  const elevation = (p: typeof pose) => (Math.asin((p.position[1] - py) / d(p)) * 180) / Math.PI;
+  for (const yaw of [0, 33, 90, 180, 270]) {
+    for (const pitch of [-200, -10, 0, 20, 200]) {
+      const p = applyOrbit(pose, clampOrbit({ yaw, pitch }, pose));
+      assert.ok(Math.abs(d(p) - d(pose)) < 1e-9);
+      assert.ok(elevation(p) >= ORBIT_PITCH.min - 1e-9 && elevation(p) <= ORBIT_PITCH.max + 1e-9, `inclinazione ${elevation(p)}`);
+    }
+  }
+  // Un giro completo riporta la camera dov'era; mezzo giro la porta davanti al giocatore, rivolta verso di lui.
+  const full = applyOrbit(pose, { yaw: 360, pitch: 0 });
+  full.position.forEach((c, i) => assert.ok(Math.abs(c - pose.position[i]!) < 1e-9));
+  full.target.forEach((c, i) => assert.ok(Math.abs(c - pose.target[i]!) < 1e-9));
+  const front = applyOrbit(pose, { yaw: 180, pitch: 0 });
+  assert.ok(front.position[0] > px && front.target[0] < px);
+  // Angolo normalizzato fra −180 e 180; l'inclinazione chiesta oltre il limite si ferma al limite.
+  assert.equal(clampOrbit({ yaw: 540, pitch: 0 }, pose).yaw, -180);
+  assert.ok(Math.abs(elevation(applyOrbit(pose, clampOrbit({ yaw: 0, pitch: 500 }, pose))) - ORBIT_PITCH.max) < 1e-9);
 });
 
 /** Partita automatica con la regia della corsa: ogni fotogramma registrato. */
@@ -284,111 +305,5 @@ test("regia della corsa: battute di Bafometto all'apertura, sui terminali e a fi
       assert.equal(state.phase, "ended");
     }
     assert.ok(terminals > 0, "nessun terminale nelle partite di prova");
-  }
-});
-
-test("composizione delle stanze: inquadratura coperta, percorso e corridori mai coperti, dominante che prevale, sovrapposizioni limitate, entro il budget", () => {
-  let rooms = 0;
-  const coverages = new Map<string, number[]>();
-  for (const seed of ["composizione-1", "composizione-2", "composizione-3"]) {
-    const { game, layout } = city(seed);
-    for (const cell of Object.values(game.map.cells)) {
-      const room = roomOf(game.map, layout, cell.id);
-      const build = buildRoom(game.map.seed, room);
-      if (!build.periodic) continue;
-      rooms++;
-      const c = build.composition!;
-      assert.ok(c.pieces.length >= 3, `${room.kind}: solo ${c.pieces.length} pezzi`);
-      assert.ok(isStructure(c.palette.dominant), `${room.kind}: accessorio dominante (${c.palette.dominant})`);
-      // Accessori: una quota limitata dei pezzi, perché da soli lascerebbero la stanza vuota.
-      const accessories = c.pieces.filter((p) => !isStructure(p.id)).length;
-      assert.ok(accessories <= Math.ceil(ACCESSORY_SHARE * c.pieces.length) + 1, `${room.kind}: ${accessories} accessori su ${c.pieces.length} pezzi`);
-      const ids = new Set(c.pieces.map((p) => p.id));
-      assert.ok(ids.size <= 4 && [...ids].every((id) => id === c.palette.dominant || c.palette.secondary.includes(id)), `${room.kind}: pezzi fuori tavolozza`);
-      const count = (id: string) => c.pieces.filter((p) => p.id === id).length;
-      assert.ok([...ids].every((id) => count(c.palette.dominant) >= count(id)), `${room.kind}: il dominante non prevale`);
-      assert.ok(c.primitives.length <= COMPOSITION.budget, `${room.kind}: ${c.primitives.length} primitive`);
-      assert.ok(trianglesOf(c.primitives) <= COMPOSITION.triangles, `${room.kind}: ${trianglesOf(c.primitives)} triangoli`);
-      // Davanti al percorso (dal lato della camera) solo pezzi che non lo toccano e non coprono percorso e corridori,
-      // con tutte le posizioni del corridore e con la camera più vicina della domanda.
-      const tan = Math.tan(build.angle);
-      const path = build.primitives.slice(0, build.primitives.length - c.primitives.length).filter((p) => p.ref.key !== "lontano");
-      const view = new RoomView(room.shot, STRIP.period, tan, path);
-      const obstacles = path.map(primitiveBounds);
-      for (const p of c.primitives) {
-        const b = primitiveBounds(p);
-        if (b.max.z <= COMPOSITION.maxZ) continue;
-        assert.ok(!view.occludes([p]), `${room.kind}: un pezzo davanti copre il percorso`);
-        for (const o of obstacles)
-          for (const k of [-1, 0, 1]) {
-            const dx = k * STRIP.period,
-              dy = dx * tan;
-            const touches = b.min.x < o.max.x + dx && b.max.x > o.min.x + dx && b.min.y < o.max.y + dy && b.max.y > o.min.y + dy && b.min.z < o.max.z && b.max.z > o.min.z;
-            assert.ok(!touches, `${room.kind}: un pezzo attraversa il percorso`);
-          }
-      }
-      // L'inquadratura è coperta: la stanza non resta vuota.
-      view.cover(view.footprint(c.primitives));
-      (coverages.get(room.kind) ?? coverages.set(room.kind, []).get(room.kind)!).push(view.coverage());
-      // Sovrapposizioni limitate fra pezzi, anche con le copie vicine della striscia (più alte o più basse lungo la pendenza).
-      const vol = (b: Bounds) => (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z);
-      for (let i = 0; i < c.pieces.length; i++) {
-        for (let j = 0; j < i; j++) {
-          const a = c.pieces[i]!.bounds,
-            b = c.pieces[j]!.bounds;
-          for (const k of [-1, 0, 1]) {
-            const ix = Math.min(a.max.x, b.max.x + k * STRIP.period) - Math.max(a.min.x, b.min.x + k * STRIP.period);
-            const iy = Math.min(a.max.y, b.max.y + k * STRIP.period * tan) - Math.max(a.min.y, b.min.y + k * STRIP.period * tan);
-            const iz = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z);
-            const inter = ix > 0 && iy > 0 && iz > 0 ? ix * iy * iz : 0;
-            assert.ok(inter <= COMPOSITION.overlap * Math.min(vol(a), vol(b)) + 1e-6, `${room.kind}: pezzi sovrapposti oltre il limite`);
-          }
-        }
-      }
-    }
-  }
-  assert.ok(rooms > 30);
-  for (const [kind, values] of coverages) {
-    const sorted = [...values].sort((a, b) => a - b);
-    assert.ok(sorted[0]! >= MIN_COVERAGE, `${kind}: inquadratura coperta solo al ${(100 * sorted[0]!).toFixed(0)}%`);
-    const median = sorted[Math.floor((sorted.length - 1) / 2)]!;
-    assert.ok(median >= MEDIAN_COVERAGE, `${kind}: inquadratura coperta in mediana al ${(100 * median).toFixed(0)}%`);
-  }
-});
-
-test("strato lontano: sagome oltre la megastruttura composta, sempre alle spalle del percorso", () => {
-  const { game, layout } = city("lontano-1");
-  for (const cell of Object.values(game.map.cells)) {
-    const room = roomOf(game.map, layout, cell.id);
-    const build = buildRoom(game.map.seed, room);
-    if (!build.periodic) continue;
-    const far = build.primitives.filter((p) => p.ref.key === "lontano");
-    assert.equal(far.length, FAR.items);
-    // Materiale senza luci: le sagome coprono molta parte dello schermo.
-    assert.ok(far.every((p) => p.material === "far"));
-    for (const p of far) {
-      const b = primitiveBounds(p);
-      assert.ok(b.max.z < -40, `${room.kind}: sagoma lontana troppo vicina al percorso (z fino a ${b.max.z.toFixed(1)})`);
-      assert.ok(p.position.z <= -FAR.near * Math.max(1, room.size) + 1e-9, `${room.kind}: sagoma più vicina dello strato lontano`);
-    }
-  }
-});
-
-test("inquadratura della composizione: proiezione uguale a quella di three.js", () => {
-  const { game, layout } = city("proiezione-1");
-  for (const cell of Object.values(game.map.cells).slice(0, 12)) {
-    const room = roomOf(game.map, layout, cell.id);
-    const pose = poseFor(room.shot);
-    const shift = { x: 7, y: 1.5, z: 0 };
-    const eye = eyeOf(pose, VIEW.aspect, shift);
-    const camera = new THREE.PerspectiveCamera(pose.fov, VIEW.aspect, 0.3, 1000);
-    camera.position.set(pose.position[0] + shift.x, pose.position[1] + shift.y, pose.position[2] + shift.z);
-    camera.lookAt(pose.target[0] + shift.x, pose.target[1] + shift.y, pose.target[2] + shift.z);
-    camera.updateMatrixWorld();
-    for (const p of [{ x: 3, y: -4, z: -20 }, { x: -15, y: 10, z: -60 }, { x: 30, y: -40, z: 5 }]) {
-      const ours = project(eye, p);
-      const ndc = new THREE.Vector3(p.x, p.y, p.z).project(camera);
-      assert.ok(Math.abs(ours.u - ndc.x) < 1e-6 && Math.abs(ours.v - ndc.y) < 1e-6, `${room.kind}: (${ours.u}, ${ours.v}) invece di (${ndc.x}, ${ndc.y})`);
-    }
   }
 });

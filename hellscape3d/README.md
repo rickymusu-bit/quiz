@@ -49,7 +49,7 @@ Ogni disposizione viene verificata: distanza minima fra caselle, passerelle che 
 
 **Nebbia di guerra nella scena.** Il renderer disegna solo il modello della scena, costruito dalla vista pubblica: caselle esplorate, passerelle fra caselle esplorate, masse entro 16 unità da esse e, per ogni tratto che prosegue nella nebbia, un moncone pari al 40% della passerella. La direzione del moncone è l'unico dato non pubblico usato, ed è visibile solo per quel 40%. Un test verifica che nessun identificativo di cella nascosta compaia nel modello in alcun momento della partita.
 
-**Pagine.** `index.html` è il gioco, `citta.html` la vista della città (solo sviluppo); condividono partita e salvataggio. Senza parametri la pagina riprende la partita salvata; se non c'è, apre la schermata di avvio, che `?new=1` apre comunque. Parametri **solo per sviluppo e test**, che saltano la schermata: `?seed=…` e `?steps=N` (azioni automatiche iniziali), che avviano una partita nuova, nella vista della città `?view=overview` (panoramica delle zone esplorate) e `?reveal=all`, che mostra l'intera città, per giudicare il layout. Tasti: 1–4 risposte e alternative, Invio chiude l'esito della risposta e lancia il dado, Spazio o S saltano la regia, F accelera ×3, V cambia inquadratura, A esegue un'azione automatica (sviluppo). `?motion=reduced` attiva il movimento ridotto, `?timer=S` impone la durata della domanda al posto di quella della partita, `?bank=ID` sceglie la banca di domande di una partita avviata con `?seed=`, `?test=1` espone ai test la risposta corretta. Le azioni automatiche simulano le risposte con il profilo provvisorio.
+**Pagine.** `index.html` è il gioco, `citta.html` la vista della città (solo sviluppo); condividono partita e salvataggio. Senza parametri la pagina riprende la partita salvata; se non c'è, apre la schermata di avvio, che `?new=1` apre comunque. Parametri **solo per sviluppo e test**, che saltano la schermata: `?seed=…` e `?steps=N` (azioni automatiche iniziali), che avviano una partita nuova, nella vista della città `?view=overview` (panoramica delle zone esplorate) e `?reveal=all`, che mostra l'intera città, per giudicare il layout. Tasti: 1–4 risposte e alternative, Invio chiude l'esito della risposta e lancia il dado, Spazio o S saltano la regia, F accelera ×3, V cambia inquadratura, frecce (o trascinamento sulla scena) girano la camera attorno al giocatore, A esegue un'azione automatica (sviluppo). `?motion=reduced` attiva il movimento ridotto, `?timer=S` impone la durata della domanda al posto di quella della partita, `?bank=ID` sceglie la banca di domande di una partita avviata con `?seed=`, `?test=1` espone ai test la risposta corretta. Le azioni automatiche simulano le risposte con il profilo provvisorio.
 
 ## Vista della città (strumento di sviluppo)
 
@@ -124,11 +124,11 @@ Ogni pezzo:
 - ha varianti di misura e proporzione dal seme;
 - dichiara i punti d'aggancio, che la composizione delle stanze userà per attaccare pezzi ad altri pezzi.
 
-Le forme del kit comprendono ora calotte (cupole), anelli (collari delle cupole), cilindri orientati fra due punti (cavi, aste) e una superficie luminosa (tubi al neon). I cilindri sotto 0,4 di diametro si disegnano come aste a sei lati, che a quella scala non si distinguono e costano la metà; i collari dei tubi corrugati sono cilindri corti invece di anelli, per lo stesso motivo. Geometrie e materiali stanno in un solo punto (`render/instancing.ts`, `createKit`), condiviso da città, scena di corsa e catalogo; `SHAPE_TRIANGLES` (`kit/kit.ts`) riporta i triangoli di ciascuna forma e un test la confronta con le geometrie. `kit/bounds.ts` calcola l'ingombro anche dei pezzi ruotati; un test lo confronta con three.js.
+Le forme del kit comprendono ora calotte (cupole), anelli (collari delle cupole), cilindri orientati fra due punti (cavi, aste) e una superficie luminosa (tubi al neon). I cilindri sotto 0,4 di diametro si disegnano come aste a sei lati, che a quella scala non si distinguono e costano la metà; i collari dei tubi corrugati sono cilindri corti invece di anelli, per lo stesso motivo. Geometrie e materiali stanno in un solo punto (`render/instancing.ts`, `createKit`), condiviso da città, scena di corsa e catalogo. `kit/bounds.ts` calcola l'ingombro anche dei pezzi ruotati; un test lo confronta con three.js.
 
 `catalogo.html` (solo sviluppo) mostra tutti i pezzi, ognuno accanto a un corridore alto 1,9 per la scala. Con ← → si vede un pezzo alla volta in quattro varianti, Esc torna a tutti; anche `?pezzo=ID`. I pezzi ruotano lentamente; restano fermi con il movimento ridotto o con `?t=S`.
 
-**Non ancora:** la strada fatta di elementi, luce vera dei neon, texture. La composizione delle stanze è descritta in «Scena di corsa e stanze».
+**Non ancora:** luce vera dei neon, texture. I pezzi non compongono più le stanze (vedi «Scena di corsa e stanze»).
 
 ## Scena di corsa e stanze (specifica §6, passo 3)
 
@@ -136,43 +136,14 @@ Le forme del kit comprendono ora calotte (cupole), anelli (collari delle cupole)
 
 - **Stanze** (`run/rooms.ts`). Ogni casella è una stanza con un tipo (corridoio, sala, ponte sul vuoto, pozzo), una grandezza e una pendenza (salita, piano, discesa). Il tipo è estratto con pesi provvisori per distretto, da un flusso decorativo del seme. La pendenza viene dalla quota della casella successiva nella città generata. Partenza e uscita hanno stanze proprie, provvisorie in attesa di quelle disegnate. La stanza del bivio è una stanza di passaggio, non una casella, con una porta per ramo.
 - **Geometria** (`run/strip.ts`). Usa i pezzi e le tinte neutre del kit, in scala da megastruttura, con piloni che scendono fino a −160 e si perdono nella nebbia. Le stanze ripetute sono strisce periodiche di 48 unità; in pendenza restano periodiche, con le strutture verticali sempre verticali. Bivio e uscita hanno una parete di fondo con le porte: stipiti chiari al bivio, varco luminoso all'uscita.
-- **Megastruttura** (`run/composition.ts`). Nelle stanze ripetute è composta con i pezzi del catalogo (`kit/pieces.ts`): una costruzione insensata, «tumorale», di elementi di ingegneria civile ed edile.
-  - **Ruoli** (`kit/pieces.ts`). Le strutture hanno massa e possono caratterizzare una stanza: travi, pilastri, reticoli, arcate, torri, cupole, condotte, muri. Gli accessori decorano: cavi, ringhiere, lamiere, scale, tubi corrugati, neon. Da soli lascerebbero la stanza vuota.
-  - **Tavolozza**: dal seme e dal tipo di stanza, una struttura dominante, una struttura secondaria e due accessori, con affinità per tipo:
-    - corridoio: travi, condotte, tubi corrugati, pilastri rettangolari;
-    - sala: pilastri, arcate, cupole;
-    - ponte: reticoli, cavi, travi d'acciaio;
-    - pozzo: torri, scale, condotte;
-    - partenza: arcate, cupole.
+- **Stanze ripetute vuote, provvisorie.** La composizione casuale con i pezzi del catalogo (Builders, poi composizione «tumorale» con copertura dell'inquadratura) e lo strato lontano di sagome sono stati tolti il 30 novembre: il risultato era troppo caotico. Le stanze saranno descritte una per una; la regola generale è nel [documento delle stanze](../docs/HELLSCAPE_STANZE.md). Finché non arrivano, le stanze ripetute mostrano solo percorso, piloni e foschia, e la partenza i suoi archi. Il catalogo dei pezzi resta, per le stanze descritte.
+- **Composizione in anticipo** (`run/roomBuilds.ts`, `run/roomWorker.ts`). Comporre una stanza descritta può richiedere decine di millisecondi: fatto all'ingresso, produrrebbe uno scatto. Dopo ogni azione la vista chiede a un worker, cioè a un thread separato, le stanze che serviranno presto, una alla volta e in quest'ordine:
+  - quelle che il giocatore di turno può attraversare con il prossimo lancio, bivi compresi;
+  - la stanza del giocatore successivo;
+  - quelle degli altri giocatori.
 
-    Il dominante è sempre una struttura, occupa in mediana metà dei pezzi e prevale sempre. Gli accessori si attaccano solo a strutture e sono al più un quarto dei pezzi.
-  - **Crescita**: alcuni nuclei del dominante, poi pezzi attaccati ai punti d'aggancio liberi, in uno qualsiasi dei 24 orientamenti a 90°: scale capovolte, pilastri coricati, cupole rovesciate. Gli orientamenti diritti sono più probabili quando l'aggancio lo consente; in mediana sono diritti fra un terzo e metà dei pezzi. Quando la crescita si ferma, un nuovo nucleo nasce dietro una parte vuota dell'inquadratura.
-  - **Inquadratura** (`run/view.ts`). La composizione segue quello che la camera della stanza vede, per quattro posizioni del corridore lungo il periodo, su uno schermo orizzontale di riferimento. Il campo della camera è verticale, quindi in uno schermo verticale l'altezza inquadrata è la stessa e la larghezza minore.
-    - Una griglia di 32 × 18 celle misura quanta parte dell'inquadratura è coperta da qualcosa entro 120 unità dalla camera; oltre, la foschia lo ha quasi cancellato. Lo strato lontano non conta.
-    - Un pezzo che la camera non vede non si posa. La crescita continua finché l'inquadratura è coperta al 90%, o finché finisce il budget.
-    - I nuclei sono più grandi con la distanza: scala 1 fino a 14 unità dalla camera, poi crescente fino a 6, a passi di 0,5; i pezzi attaccati ereditano la scala. Se un nucleo ingrandito non trova posto, si riprova più piccolo.
-    - La proiezione è verificata contro three.js.
-  - **Vincoli**:
-    - alle spalle del percorso (z ≤ −2), oppure davanti purché non tocchi passerella, ringhiere e piloni e non copra percorso e corridori, per tutte le posizioni del corridore e anche con la camera più vicina della domanda. In pratica sotto il percorso quando la camera è alta, sopra quando è bassa;
-    - sovrapposizioni fra pezzi entro il 12% del più piccolo, anche con le copie vicine della striscia;
-    - pezzi lunghi al massimo 46 lungo X;
-    - al massimo 1100 primitive e 30 000 triangoli per periodo. Il secondo limite conta il costo di disegno, che si ripete in ogni copia visibile della striscia: una cupola costa quanto 38 parallelepipedi.
-  - **Periodicità e pendenza**: ogni pezzo si sposta in blocco, riportato nel periodo e alzato lungo la pendenza, senza deformarsi: i collari di una condotta restano sulla condotta. Le copie della striscia lo ripetono senza giunture.
-  - **Misure** su circa 650 stanze di 12 città:
-    - da 27 a 61 pezzi per stanza in mediana secondo il tipo, più grandi lontano;
-    - al massimo circa 1340 primitive e 35 000 triangoli per periodo con il percorso (mediana 20 600);
-    - inquadratura coperta in mediana dal 77% (ponti) al 90%, al minimo 43% in un ponte di reticoli; un test chiede almeno il 40% in ogni stanza e il 70% in mediana per tipo;
-    - per comporre una stanza 36 ms in mediana, 60 ms nel 90% dei casi, al massimo 180 ms.
-  - **Composizione in anticipo** (`run/roomBuilds.ts`, `run/roomWorker.ts`). Fatta all'ingresso nella stanza, la composizione produrrebbe uno scatto. Dopo ogni azione la vista chiede a un worker, cioè a un thread separato, le stanze che serviranno presto, una alla volta e in quest'ordine:
-    - quelle che il giocatore di turno può attraversare con il prossimo lancio, bivi compresi;
-    - la stanza del giocatore successivo;
-    - quelle degli altri giocatori.
-
-    Mentre il giocatore di turno legge la domanda, le stanze sono già pronte. Se una stanza serve prima, si compone sul posto come prima, con lo stesso risultato perché la composizione è deterministica. Senza worker (o se il worker si interrompe) si compone tutto sul posto. Resta sul thread principale la creazione delle mesh della stanza.
-  - **Verifica nel browser** su due città, 1440×900 e 800×1280: la quota dell'immagine che resta sfondo scende in mediana dal 56–61% al 24–26% nei ponti, dal 47% all'11–16% nei pozzi, dal 35–37% al 18–19% nelle sale; nel caso peggiore dall'80% al 53%.
-  - **Sfondo**. Oltre la composizione c'è uno strato lontano di 10 grandi sagome semplici per periodo (torri, muraglie, solette) fra 70 e 190 unità di profondità. La nebbia ha il colore di una foschia scura invece del nero, così il lontano sfuma invece di restare vuoto. Le sagome usano un materiale senza luci, sono ordinate dalla più vicina e si disegnano dopo il resto, così la profondità scarta i pixel coperti: in SwiftShader (CI) coprono una parte grande dello schermo e il costo dipende dai pixel. Valori provvisori.
-  - Le rotazioni composte (`kit/transform.ts`, quaternioni e angoli di Eulero XYZ) sono verificate contro three.js.
-  - Parametri provvisori. La strada fatta di elementi della megastruttura, la luce dei neon e le texture sono i passi successivi.
+  Se una stanza serve prima, si compone sul posto, con lo stesso risultato perché la composizione è deterministica. Senza worker (o se il worker si interrompe) si compone tutto sul posto. Resta sul thread principale la creazione delle mesh della stanza.
+- **Sfondo**: la nebbia ha il colore di una foschia scura invece del nero, così il lontano sfuma invece di restare vuoto.
 - **Regia** (`run/runDirector.ts`):
   - risposta errata: si continua a correre nella stessa stanza;
   - dado: il personaggio accelera ed esce dalla stanza, e la stanza d'arrivo resta nascosta;
@@ -181,24 +152,23 @@ Le forme del kit comprendono ora calotte (cupole), anelli (collari delle cupole)
   - uscita: avvicinamento al varco e fine della partita;
   - turno successivo: cambio di stanza con dissolvenza, ma nessun cambio se il giocatore di turno è nella stanza già mostrata;
   - movimento ridotto: stanza ferma e cambi per stacco.
-- **Inquadratura** (`run/camera.ts`): scelta quando la stanza viene generata, in base a tipo e grandezza. Angolazione, inclinazione, distanza e campo visivo sono estratti dal seme entro intervalli per tipo, provvisori:
-  - corridoio di profilo e vicino alla parete;
-  - sala larga e a tre quarti;
-  - ponte dall'alto, per il vuoto;
-  - pozzo dal basso o dall'alto;
-  - bivio alle spalle, verso le porte.
-
-  La pendenza non decide l'inquadratura. Il personaggio non scende sotto il 5% dell'altezza dell'immagine, valore provvisorio. Con la domanda aperta la camera si avvicina e la corsa rallenta. La camera resta dal lato +Z del percorso e i cambi sono morbidi (0,5 s).
+- **Camera** (`run/camera.ts`, conversazione del 30 novembre). In tutto il gioco sta dietro al giocatore, appena di lato perché il corpo non copra il percorso davanti, e guarda 4 unità avanti; nella stanza del bivio vede le porte. Valori provvisori: distanza 11, inclinazione 14°, campo 55°.
+  - **Girarla**: il giocatore la fa girare attorno al personaggio con le frecce tenute premute (100° al secondo: sinistra e destra girano lo sguardo, su e giù alzano e abbassano la camera) o trascinando sulla scena con il dito o il mouse (la scena segue il dito). L'angolo scelto resta, anche cambiando stanza, finché non lo cambia. L'inclinazione vista dal personaggio resta fra −3° e 75°: la camera non scende sotto la passerella. Nelle stanze in salita e in discesa camera e punto guardato seguono la pendenza, così la passerella non copre il personaggio.
+  - **Rotazione attorno al personaggio**: la camera ruota attorno al petto del personaggio, alla stessa distanza; il punto guardato ruota con lei e, quando sale o scende, si avvicina al personaggio, che resta nell'inquadratura.
+  - **Con la domanda aperta**: la camera guarda il personaggio invece del percorso davanti, così resta al centro dell'area libera sopra il pannello anche negli schermi bassi. La corsa rallenta.
+  - Il personaggio non scende sotto il 5% dell'altezza dell'immagine; i cambi di stanza sono morbidi (0,5 s).
 - **Etichette del bivio** (tutte le viste): «Scorciatoia pericolosa», «Via incerta» (provvisoria), «Strada sicura», senza lunghezze né difficoltà esplicite.
 - **Parametri solo di sviluppo** nella scena di corsa (`index.html`):
   - `?camera=laterale|angolata|trequarti|spalle` fissa l'inquadratura, per confronto;
   - `?anteprima=ID` o `bivio:ID` mostra una stanza;
   - `?t=S` fissa l'istante, per i test.
 
-Verifiche: test Node su stanze, geometria, inquadrature (per tipo, dal lato del percorso, altezza minima) e regia (stanza d'arrivo mai mostrata senza evento, nessuna dissolvenza se la stanza non cambia, movimento ridotto, salto equivalente). Nel browser, desktop e mobile:
+Verifiche: test Node su stanze, geometria (stanze ripetute vuote), camera (alle spalle, personaggio inquadrato anche girandola, orbita alla stessa distanza e con l'inclinazione nei limiti) e regia (stanza d'arrivo mai mostrata senza evento, nessuna dissolvenza se la stanza non cambia, movimento ridotto, salto equivalente). Nel browser, desktop e mobile:
 - per ogni tipo di stanza incontrato l'immagine si ripete identica dopo un periodo ed è diversa a metà;
 - in una partita giocata, a regia ferma la scena è sempre nella stanza del giocatore di turno, oppure nella stanza del bivio con le porte segnalate;
-- con il movimento ridotto la stanza resta ferma.
+- con il movimento ridotto la stanza resta ferma;
+- la camera parte alle spalle del giocatore e gira con le frecce e con il trascinamento; con la domanda aperta il giocatore resta sopra il pannello;
+- nessuna stanza viene composta sul posto durante la partita, se il worker ha finito.
 
 **Non ancora:** stanze di partenza e d'uscita disegnate, varietà e regole di generazione definitive delle stanze, distanze e altezza minima tarate su dispositivi reali, modelli e animazioni dei personaggi, direzione artistica.
 

@@ -7,7 +7,7 @@ import type { Announcement } from "../bafometto.ts";
 import type { CityLayout, Vec3 } from "../layout/types.ts";
 import type { GameEvent, GameState } from "../logic/state.ts";
 import type { CityMap } from "../logic/types.ts";
-import { poseFor, PRESETS, type PresetKind } from "../run/camera.ts";
+import { applyOrbit, clampOrbit, poseFor, PRESETS, slopePose, type Orbit, type PresetKind } from "../run/camera.ts";
 import { junctionRoomOf, roomOf, type Room } from "../run/rooms.ts";
 import { RUN_SPEED, RunDirector, type RunFrame } from "../run/runDirector.ts";
 import { RunScene } from "../run/runScene.ts";
@@ -37,6 +37,8 @@ export class RunView implements GameView {
   private builtSize = "";
   private questionOpen = false;
   private readonly previewRoom: Room | null;
+  /** Rotazione scelta dal giocatore attorno al personaggio: resta finché non la cambia. */
+  private orbit: Orbit = { yaw: 0, pitch: 0 };
 
   constructor(canvas: HTMLCanvasElement, map: CityMap, layout: CityLayout, state: GameState, options: RunViewOptions) {
     this.canvas = canvas;
@@ -99,6 +101,11 @@ export class RunView implements GameView {
     this.questionOpen = open;
   }
   toggleMode(): void {}
+  rotateCamera(yaw: number, pitch: number): void {
+    const room = this.room();
+    const base = poseFor(this.options.shot ? PRESETS[this.options.shot] : room.shot);
+    this.orbit = clampOrbit({ yaw: this.orbit.yaw + yaw, pitch: this.orbit.pitch + pitch }, base);
+  }
 
   private room(): Room {
     return this.previewRoom ?? this.frame.room;
@@ -131,7 +138,8 @@ export class RunView implements GameView {
     const still = fixed !== undefined || this.previewRoom !== null;
     // Anteprima o istante fisso: inquadratura esatta della stanza, senza interpolazione.
     const question = this.questionOpen && !this.director.busy;
-    this.scene.setCameraPose(still ? poseFor(this.options.shot ? PRESETS[this.options.shot] : room.shot, { question }) : this.frame.camera);
+    const pose = applyOrbit(still ? poseFor(this.options.shot ? PRESETS[this.options.shot] : room.shot, { question }) : this.frame.camera, this.orbit);
+    this.scene.setCameraPose(slopePose(pose, Math.tan(this.buildFor(room).angle)));
     this.scene.setBottomInset(inset);
     const presented = fixed !== undefined ? { ...this.frame, distance: fixed * RUN_SPEED.normal, approach: 0, advance: 0, door: null, running: true } : this.frame;
     this.scene.apply(this.previewRoom ? { ...presented, approach: 0, advance: 0, door: null } : presented);
@@ -152,6 +160,10 @@ export class RunView implements GameView {
       presentedCells: { ...this.frame.cells },
       pawns: this.pawns,
       rooms: { ...this.builds.counts, pending: this.builds.pending() },
+      orbit: { ...this.orbit },
+      camera: this.scene.cameraPose(),
+      /** Petto del corridore in primo piano sullo schermo (pixel CSS), se inquadrato. */
+      runnerScreen: this.scene.project({ x: 0, y: 1.2, z: 0 }, false),
     };
   }
 }

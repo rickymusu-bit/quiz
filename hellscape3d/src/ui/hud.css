@@ -224,7 +224,8 @@ body {
   text-align: center;
   font-weight: 600;
 }
-.hud-badges {
+/* Strato a tutto schermo: lascia passare clic e trascinamenti alla scena (più specifico di `#hud > *`). */
+#hud > .hud-badges {
   position: absolute;
   inset: 0;
   pointer-events: none;
