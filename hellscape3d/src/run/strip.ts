@@ -196,6 +196,6 @@ export function buildRoom(seed: string, room: Room): RoomBuild {
     return follows(p) ? { ...p, position, rotation: { ...p.rotation, z: p.rotation.z + angle }, scale: { ...p.scale, x: p.scale.x / Math.cos(angle) } } : { ...p, position };
   });
   // Megastruttura: i pezzi del catalogo, già riportati nel periodo e alzati lungo la pendenza in blocco (composition.ts).
-  const composition = composeRoom(seed, room, P, tan);
+  const composition = composeRoom(seed, room, P, tan, path);
   return { room, primitives: [...path, ...composition.primitives], periodic: true, angle, doors: [], composition };
 }

@@ -12,6 +12,14 @@ import { primitiveBounds, type Bounds } from "../src/kit/bounds.ts";
 import { trianglesOf } from "../src/kit/kit.ts";
 import { ACCESSORY_SHARE, COMPOSITION, isStructure } from "../src/run/composition.ts";
 import { buildRoom, FAR, STRIP } from "../src/run/strip.ts";
+import { eyeOf, project, RoomView, VIEW } from "../src/run/view.ts";
+
+/**
+ * Quota minima dell'inquadratura coperta in ogni stanza ripetuta, e in mediana per tipo (run/view.ts). Il minimo
+ * è basso per i ponti di reticoli: si vede attraverso le maglie, e la griglia lo conta come sfondo.
+ */
+const MIN_COVERAGE = 0.4,
+  MEDIAN_COVERAGE = 0.7;
 import { autoAction, newGame } from "./helpers.ts";
 
 function city(seed: string) {
@@ -279,8 +287,9 @@ test("regia della corsa: battute di Bafometto all'apertura, sui terminali e a fi
   }
 });
 
-test("composizione delle stanze: alle spalle del percorso, dominante che prevale, sovrapposizioni limitate, entro il budget", () => {
+test("composizione delle stanze: inquadratura coperta, percorso e corridori mai coperti, dominante che prevale, sovrapposizioni limitate, entro il budget", () => {
   let rooms = 0;
+  const coverages = new Map<string, number[]>();
   for (const seed of ["composizione-1", "composizione-2", "composizione-3"]) {
     const { game, layout } = city(seed);
     for (const cell of Object.values(game.map.cells)) {
@@ -300,10 +309,28 @@ test("composizione delle stanze: alle spalle del percorso, dominante che prevale
       assert.ok([...ids].every((id) => count(c.palette.dominant) >= count(id)), `${room.kind}: il dominante non prevale`);
       assert.ok(c.primitives.length <= COMPOSITION.budget, `${room.kind}: ${c.primitives.length} primitive`);
       assert.ok(trianglesOf(c.primitives) <= COMPOSITION.triangles, `${room.kind}: ${trianglesOf(c.primitives)} triangoli`);
-      // Tutto alle spalle del percorso: la camera sta sempre dal lato +Z, quindi nulla copre il personaggio.
-      for (const p of c.primitives) assert.ok(primitiveBounds(p).max.z <= COMPOSITION.maxZ + 1e-9, `${room.kind}: pezzo dal lato della camera`);
-      // Sovrapposizioni limitate fra pezzi, anche con le copie vicine della striscia (più alte o più basse lungo la pendenza).
+      // Davanti al percorso (dal lato della camera) solo pezzi che non lo toccano e non coprono percorso e corridori,
+      // con tutte le posizioni del corridore e con la camera più vicina della domanda.
       const tan = Math.tan(build.angle);
+      const path = build.primitives.slice(0, build.primitives.length - c.primitives.length).filter((p) => p.ref.key !== "lontano");
+      const view = new RoomView(room.shot, STRIP.period, tan, path);
+      const obstacles = path.map(primitiveBounds);
+      for (const p of c.primitives) {
+        const b = primitiveBounds(p);
+        if (b.max.z <= COMPOSITION.maxZ) continue;
+        assert.ok(!view.occludes([p]), `${room.kind}: un pezzo davanti copre il percorso`);
+        for (const o of obstacles)
+          for (const k of [-1, 0, 1]) {
+            const dx = k * STRIP.period,
+              dy = dx * tan;
+            const touches = b.min.x < o.max.x + dx && b.max.x > o.min.x + dx && b.min.y < o.max.y + dy && b.max.y > o.min.y + dy && b.min.z < o.max.z && b.max.z > o.min.z;
+            assert.ok(!touches, `${room.kind}: un pezzo attraversa il percorso`);
+          }
+      }
+      // L'inquadratura è coperta: la stanza non resta vuota.
+      view.cover(view.footprint(c.primitives));
+      (coverages.get(room.kind) ?? coverages.set(room.kind, []).get(room.kind)!).push(view.coverage());
+      // Sovrapposizioni limitate fra pezzi, anche con le copie vicine della striscia (più alte o più basse lungo la pendenza).
       const vol = (b: Bounds) => (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z);
       for (let i = 0; i < c.pieces.length; i++) {
         for (let j = 0; j < i; j++) {
@@ -321,6 +348,12 @@ test("composizione delle stanze: alle spalle del percorso, dominante che prevale
     }
   }
   assert.ok(rooms > 30);
+  for (const [kind, values] of coverages) {
+    const sorted = [...values].sort((a, b) => a - b);
+    assert.ok(sorted[0]! >= MIN_COVERAGE, `${kind}: inquadratura coperta solo al ${(100 * sorted[0]!).toFixed(0)}%`);
+    const median = sorted[Math.floor((sorted.length - 1) / 2)]!;
+    assert.ok(median >= MEDIAN_COVERAGE, `${kind}: inquadratura coperta in mediana al ${(100 * median).toFixed(0)}%`);
+  }
 });
 
 test("strato lontano: sagome oltre la megastruttura composta, sempre alle spalle del percorso", () => {
@@ -337,6 +370,25 @@ test("strato lontano: sagome oltre la megastruttura composta, sempre alle spalle
       const b = primitiveBounds(p);
       assert.ok(b.max.z < -40, `${room.kind}: sagoma lontana troppo vicina al percorso (z fino a ${b.max.z.toFixed(1)})`);
       assert.ok(p.position.z <= -FAR.near * Math.max(1, room.size) + 1e-9, `${room.kind}: sagoma più vicina dello strato lontano`);
+    }
+  }
+});
+
+test("inquadratura della composizione: proiezione uguale a quella di three.js", () => {
+  const { game, layout } = city("proiezione-1");
+  for (const cell of Object.values(game.map.cells).slice(0, 12)) {
+    const room = roomOf(game.map, layout, cell.id);
+    const pose = poseFor(room.shot);
+    const shift = { x: 7, y: 1.5, z: 0 };
+    const eye = eyeOf(pose, VIEW.aspect, shift);
+    const camera = new THREE.PerspectiveCamera(pose.fov, VIEW.aspect, 0.3, 1000);
+    camera.position.set(pose.position[0] + shift.x, pose.position[1] + shift.y, pose.position[2] + shift.z);
+    camera.lookAt(pose.target[0] + shift.x, pose.target[1] + shift.y, pose.target[2] + shift.z);
+    camera.updateMatrixWorld();
+    for (const p of [{ x: 3, y: -4, z: -20 }, { x: -15, y: 10, z: -60 }, { x: 30, y: -40, z: 5 }]) {
+      const ours = project(eye, p);
+      const ndc = new THREE.Vector3(p.x, p.y, p.z).project(camera);
+      assert.ok(Math.abs(ours.u - ndc.x) < 1e-6 && Math.abs(ours.v - ndc.y) < 1e-6, `${room.kind}: (${ours.u}, ${ours.v}) invece di (${ndc.x}, ${ndc.y})`);
     }
   }
 });
