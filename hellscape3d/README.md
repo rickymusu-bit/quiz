@@ -162,7 +162,13 @@ Le forme del kit comprendono ora calotte (cupole), anelli (collari delle cupole)
     - da 27 a 61 pezzi per stanza in mediana secondo il tipo, più grandi lontano;
     - al massimo circa 1340 primitive e 35 000 triangoli per periodo con il percorso (mediana 20 600);
     - inquadratura coperta in mediana dal 77% (ponti) al 90%, al minimo 43% in un ponte di reticoli; un test chiede almeno il 40% in ogni stanza e il 70% in mediana per tipo;
-    - per comporre una stanza 36 ms in mediana, 60 ms nel 90% dei casi, al massimo 180 ms. La stanza si compone quando il corridore vi entra.
+    - per comporre una stanza 36 ms in mediana, 60 ms nel 90% dei casi, al massimo 180 ms.
+  - **Composizione in anticipo** (`run/roomBuilds.ts`, `run/roomWorker.ts`). Fatta all'ingresso nella stanza, la composizione produrrebbe uno scatto. Dopo ogni azione la vista chiede a un worker, cioè a un thread separato, le stanze che serviranno presto, una alla volta e in quest'ordine:
+    - quelle che il giocatore di turno può attraversare con il prossimo lancio, bivi compresi;
+    - la stanza del giocatore successivo;
+    - quelle degli altri giocatori.
+
+    Mentre il giocatore di turno legge la domanda, le stanze sono già pronte. Se una stanza serve prima, si compone sul posto come prima, con lo stesso risultato perché la composizione è deterministica. Senza worker (o se il worker si interrompe) si compone tutto sul posto. Resta sul thread principale la creazione delle mesh della stanza.
   - **Verifica nel browser** su due città, 1440×900 e 800×1280: la quota dell'immagine che resta sfondo scende in mediana dal 56–61% al 24–26% nei ponti, dal 47% all'11–16% nei pozzi, dal 35–37% al 18–19% nelle sale; nel caso peggiore dall'80% al 53%.
   - **Sfondo**. Oltre la composizione c'è uno strato lontano di 10 grandi sagome semplici per periodo (torri, muraglie, solette) fra 70 e 190 unità di profondità. La nebbia ha il colore di una foschia scura invece del nero, così il lontano sfuma invece di restare vuoto. Le sagome usano un materiale senza luci, sono ordinate dalla più vicina e si disegnano dopo il resto, così la profondità scarta i pixel coperti: in SwiftShader (CI) coprono una parte grande dello schermo e il costo dipende dai pixel. Valori provvisori.
   - Le rotazioni composte (`kit/transform.ts`, quaternioni e angoli di Eulero XYZ) sono verificate contro three.js.
